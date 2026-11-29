@@ -140,9 +140,17 @@ function useBrowserSetup() {
   return { pcProfile, savePcProfile, platformFilter, gpuOptions, cpuOptions };
 }
 
+function releaseLabel(details) {
+  if (!details.comingSoon) {
+    return details.releaseDate;
+  }
+
+  return details.releaseDate ? `Próximamente · ${details.releaseDate}` : "Próximamente";
+}
+
 function Facts({ details }) {
   const facts = [
-    ["Lanzamiento", details.comingSoon ? `Próximamente${details.releaseDate ? ` · ${details.releaseDate}` : ""}` : details.releaseDate],
+    ["Lanzamiento", releaseLabel(details)],
     ["Desarrollador", details.developers.join(", ")],
     ["Editor", details.publishers.join(", ")],
   ].filter(([, value]) => value);
@@ -185,29 +193,9 @@ function BestPrice({ game }) {
   );
 }
 
-export default function GamePage({ gameId, initialName }) {
-  const router = useRouter();
-  const { account, devices, favorites, refreshFavorites } = useAccount();
-  const { pcProfile, savePcProfile, platformFilter, gpuOptions, cpuOptions } = useBrowserSetup();
-
-  const steamId = steamIdOf(gameId);
-
-  // Ficha de Steam: { state: "loading" | "done" | "error", data }.
+/** Ficha de Steam: { state: "loading" | "done" | "error", data }. */
+function useGameDetails(steamId) {
   const [details, setDetails] = useState({ state: steamId ? "loading" : "done", data: null });
-  // Juego con sus precios: { state, data }.
-  const [prices, setPrices] = useState({ state: "loading", data: null });
-  const [showAllStores, setShowAllStores] = useState(false);
-
-  const [history, setHistory] = useState(null);
-  const [recommendation, setRecommendation] = useState(null);
-  const [compatibility, setCompatibility] = useState(null);
-
-  const [favoriteBusy, setFavoriteBusy] = useState(false);
-  const [favoriteError, setFavoriteError] = useState("");
-
-  // El nombre de la dirección permite buscar los precios sin esperar la ficha.
-  const searchName = initialName || details.data?.name || "";
-  const name = details.data?.name || initialName || "";
 
   useEffect(() => {
     if (!steamId) {
@@ -225,8 +213,12 @@ export default function GamePage({ gameId, initialName }) {
     };
   }, [steamId]);
 
-  // Sin nombre en la dirección hay que esperar la ficha para saber qué buscar.
-  const waitingForName = !searchName && details.state === "loading";
+  return details;
+}
+
+/** Juego con sus precios: { state, data }. */
+function useGamePrices(gameId, searchName, waitingForName) {
+  const [prices, setPrices] = useState({ state: "loading", data: null });
 
   useEffect(() => {
     if (!searchName) {
@@ -255,6 +247,169 @@ export default function GamePage({ gameId, initialName }) {
       cancelled = true;
     };
   }, [gameId, searchName, waitingForName]);
+
+  return prices;
+}
+
+function FavoriteLine({ favorite, priceChange, busy, error, onToggle }) {
+  const priceWentDown = priceChange?.direction === "down";
+
+  return (
+    <div className={driftStyles.favoriteLine}>
+      <button
+        type="button"
+        className={`${driftStyles.favoriteButton} ${favorite ? driftStyles.favoriteOn : ""}`}
+        aria-pressed={Boolean(favorite)}
+        disabled={busy}
+        onClick={onToggle}
+      >
+        {favorite ? "★ En favoritos" : "☆ Guardar en favoritos"}
+      </button>
+
+      {priceChange && (
+        <span className={priceWentDown ? driftStyles.favoriteDown : driftStyles.favoriteUp}>
+          {priceWentDown ? "Bajó" : "Subió"} {formatPrice(priceChange.amount)} desde que lo guardaste.
+        </span>
+      )}
+
+      {error && (
+        <span className={driftStyles.favoriteUp} role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function GameHero({ details, game, visibleGame, name, steamId, storeUrl, children }) {
+  const heroBackground = details.data?.backgroundImage;
+  const capsule = details.data?.headerImage || game?.image;
+  const genres = details.data?.genres ?? [];
+
+  return (
+    <section
+      className={styles.hero}
+      style={heroBackground ? { "--hero-bg": `url("${heroBackground}")` } : undefined}
+      aria-label="Tráilers e información del juego"
+    >
+      {details.state === "loading" ? (
+        <div className={`${styles.stage} ${styles.skeleton}`} aria-hidden="true" />
+      ) : (
+        <MediaGallery media={mediaOf(details.data)} gameName={name} fallbackImage={capsule} storeUrl={storeUrl} />
+      )}
+
+      <aside className={styles.infoCard}>
+        {capsule && <img className={styles.capsule} src={capsule} alt="" />}
+
+        {details.state === "error" && (
+          <p className={styles.muted}>No pudimos cargar la ficha de Steam. Los precios siguen abajo.</p>
+        )}
+
+        {details.data?.description && <p className={styles.description}>{details.data.description}</p>}
+
+        {!steamId && (
+          <p className={styles.muted}>
+            Este juego no tiene ficha de Steam, así que no hay tráiler ni sinopsis. Abajo están sus precios.
+          </p>
+        )}
+
+        {details.data && <Facts details={details.data} />}
+
+        {genres.length > 0 && (
+          <ul className={styles.genres} aria-label="Géneros">
+            {genres.map((genre) => (
+              <li key={genre}>{genre}</li>
+            ))}
+          </ul>
+        )}
+
+        <BestPrice game={visibleGame} />
+
+        {children}
+      </aside>
+    </section>
+  );
+}
+
+function hiddenStoresLabel(count) {
+  return count === 1 ? "1 tienda más" : `${count} tiendas más`;
+}
+
+function StoresSection({ prices, game, visibleGame, recommendation, account, hiddenStores, onShowAllStores }) {
+  return (
+    <section id="tiendas" className={styles.section} aria-labelledby="titulo-tiendas">
+      <p className={driftStyles.purchaseEyebrow}>OPCIONES DE COMPRA</p>
+      <h2 id="titulo-tiendas">Dónde comprarlo</h2>
+      <p className={styles.sectionCopy}>
+        Primero los precios de Colombia y después los de EE. UU., cada grupo de menor a mayor. Elige una tienda para
+        abrir su página de compra en otra pestaña.
+      </p>
+
+      {prices.state === "loading" && <div className={`${styles.pricesSkeleton} ${styles.skeleton}`} aria-hidden="true" />}
+
+      {prices.state === "error" && (
+        <p className={styles.notice} role="alert">
+          No pudimos consultar las tiendas. Recarga la página para intentarlo de nuevo.
+        </p>
+      )}
+
+      {prices.state === "done" && !game && (
+        <p className={styles.notice}>Ninguna tienda tiene este juego a la venta en este momento.</p>
+      )}
+
+      {visibleGame && (
+        <>
+          <RecommendationPanel
+            entry={recommendation}
+            links={visibleGame.links}
+            canSignIn={account.loginAvailable && !account.authenticated}
+          />
+
+          <PurchaseOptions game={visibleGame} />
+
+          {hiddenStores > 0 && (
+            <button type="button" className={styles.linkButton} onClick={onShowAllStores}>
+              Ver {hiddenStoresLabel(hiddenStores)} de otras plataformas
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function consoleNoticeText(game) {
+  if (game?.platforms?.length && !game.platforms.includes("PC")) {
+    return `Esta edición se vende para ${game.platforms.join(" y ")}: funciona en la consola, sin requisitos de PC que revisar.`;
+  }
+
+  return "No tenemos los requisitos de PC de este juego, así que no podemos estimar si corre en tu equipo.";
+}
+
+export default function GamePage({ gameId, initialName }) {
+  const router = useRouter();
+  const { account, devices, favorites, refreshFavorites } = useAccount();
+  const { pcProfile, savePcProfile, platformFilter, gpuOptions, cpuOptions } = useBrowserSetup();
+
+  const steamId = steamIdOf(gameId);
+
+  const details = useGameDetails(steamId);
+  const [showAllStores, setShowAllStores] = useState(false);
+
+  const [history, setHistory] = useState(null);
+  const [recommendation, setRecommendation] = useState(null);
+  const [compatibility, setCompatibility] = useState(null);
+
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
+  const [favoriteError, setFavoriteError] = useState("");
+
+  // El nombre de la dirección permite buscar los precios sin esperar la ficha.
+  const searchName = initialName || details.data?.name || "";
+  const name = details.data?.name || initialName || "";
+
+  // Sin nombre en la dirección hay que esperar la ficha para saber qué buscar.
+  const waitingForName = !searchName && details.state === "loading";
+  const prices = useGamePrices(gameId, searchName, waitingForName);
 
   const game = prices.data;
 
@@ -362,10 +517,10 @@ export default function GamePage({ gameId, initialName }) {
     }
   };
 
-  const media = mediaOf(details.data);
   const storeUrl = steamId ? `${STEAM_APP}/${steamId}` : null;
   const notFound = details.state !== "loading" && prices.state !== "loading" && !details.data && !game;
-  const heroBackground = details.data?.backgroundImage;
+  const genres = details.data?.genres ?? [];
+  const loadingTitle = details.state === "loading" ? "Cargando juego…" : "Juego";
   // Sin llave de IsThereAnyDeal el servidor no ofrece historial: no se muestra.
   const showHistory =
     game &&
@@ -384,15 +539,15 @@ export default function GamePage({ gameId, initialName }) {
             ← Volver
           </button>
 
-          {details.data?.genres.length > 0 && (
+          {genres.length > 0 && (
             <p className={styles.breadcrumb}>
-              <Link href="/explorar">Explorar</Link> · {details.data.genres.join(" · ")}
+              <Link href="/explorar">Explorar</Link> · {genres.join(" · ")}
             </p>
           )}
         </div>
 
         <header className={styles.titleRow}>
-          <h1>{name || (details.state === "loading" ? "Cargando juego…" : "Juego")}</h1>
+          <h1>{name || loadingTitle}</h1>
 
           {storeUrl && (
             <a className={styles.storeLink} href={storeUrl} target="_blank" rel="noopener noreferrer">
@@ -401,128 +556,40 @@ export default function GamePage({ gameId, initialName }) {
           )}
         </header>
 
-        {notFound && (
+        {notFound ? (
           <p className={styles.notice} role="alert">
             No encontramos este juego. Búscalo de nuevo desde el <Link href="/">inicio</Link>.
           </p>
-        )}
-
-        {!notFound && (
-          <section
-            className={styles.hero}
-            style={heroBackground ? { "--hero-bg": `url("${heroBackground}")` } : undefined}
-            aria-label="Tráilers e información del juego"
-          >
-            {details.state === "loading" ? (
-              <div className={`${styles.stage} ${styles.skeleton}`} aria-hidden="true" />
-            ) : (
-              <MediaGallery
-                media={media}
-                gameName={name}
-                fallbackImage={details.data?.headerImage || game?.image}
-                storeUrl={storeUrl}
-              />
-            )}
-
-            <aside className={styles.infoCard}>
-              {(details.data?.headerImage || game?.image) && (
-                <img className={styles.capsule} src={details.data?.headerImage || game?.image} alt="" />
-              )}
-
-              {details.state === "error" && (
-                <p className={styles.muted}>No pudimos cargar la ficha de Steam. Los precios siguen abajo.</p>
-              )}
-
-              {details.data?.description && <p className={styles.description}>{details.data.description}</p>}
-
-              {!steamId && (
-                <p className={styles.muted}>
-                  Este juego no tiene ficha de Steam, así que no hay tráiler ni sinopsis. Abajo están sus precios.
-                </p>
-              )}
-
-              {details.data && <Facts details={details.data} />}
-
-              {details.data?.genres.length > 0 && (
-                <ul className={styles.genres} aria-label="Géneros">
-                  {details.data.genres.map((genre) => (
-                    <li key={genre}>{genre}</li>
-                  ))}
-                </ul>
-              )}
-
-              <BestPrice game={visibleGame} />
-
-              {account.authenticated && game && (
-                <div className={driftStyles.favoriteLine}>
-                  <button
-                    type="button"
-                    className={`${driftStyles.favoriteButton} ${favorite ? driftStyles.favoriteOn : ""}`}
-                    aria-pressed={Boolean(favorite)}
-                    disabled={favoriteBusy}
-                    onClick={toggleFavorite}
-                  >
-                    {favorite ? "★ En favoritos" : "☆ Guardar en favoritos"}
-                  </button>
-
-                  {priceChange && (
-                    <span className={priceChange.direction === "down" ? driftStyles.favoriteDown : driftStyles.favoriteUp}>
-                      {priceChange.direction === "down" ? "Bajó" : "Subió"} {formatPrice(priceChange.amount)} desde que
-                      lo guardaste.
-                    </span>
-                  )}
-
-                  {favoriteError && (
-                    <span className={driftStyles.favoriteUp} role="alert">
-                      {favoriteError}
-                    </span>
-                  )}
-                </div>
-              )}
-            </aside>
-          </section>
-        )}
-
-        {!notFound && (
+        ) : (
           <>
-            <section id="tiendas" className={styles.section} aria-labelledby="titulo-tiendas">
-              <p className={driftStyles.purchaseEyebrow}>OPCIONES DE COMPRA</p>
-              <h2 id="titulo-tiendas">Dónde comprarlo</h2>
-              <p className={styles.sectionCopy}>
-                Primero los precios de Colombia y después los de EE. UU., cada grupo de menor a mayor. Elige una tienda para
-                abrir su página de compra en otra pestaña.
-              </p>
-
-              {prices.state === "loading" && <div className={`${styles.pricesSkeleton} ${styles.skeleton}`} aria-hidden="true" />}
-
-              {prices.state === "error" && (
-                <p className={styles.notice} role="alert">
-                  No pudimos consultar las tiendas. Recarga la página para intentarlo de nuevo.
-                </p>
+            <GameHero
+              details={details}
+              game={game}
+              visibleGame={visibleGame}
+              name={name}
+              steamId={steamId}
+              storeUrl={storeUrl}
+            >
+              {account.authenticated && game && (
+                <FavoriteLine
+                  favorite={favorite}
+                  priceChange={priceChange}
+                  busy={favoriteBusy}
+                  error={favoriteError}
+                  onToggle={toggleFavorite}
+                />
               )}
+            </GameHero>
 
-              {prices.state === "done" && !game && !notFound && (
-                <p className={styles.notice}>Ninguna tienda tiene este juego a la venta en este momento.</p>
-              )}
-
-              {visibleGame && (
-                <>
-                  <RecommendationPanel
-                    entry={recommendation}
-                    links={visibleGame.links}
-                    canSignIn={account.loginAvailable && !account.authenticated}
-                  />
-
-                  <PurchaseOptions game={visibleGame} />
-
-                  {hiddenStores > 0 && (
-                    <button type="button" className={styles.linkButton} onClick={() => setShowAllStores(true)}>
-                      Ver {hiddenStores === 1 ? "1 tienda más" : `${hiddenStores} tiendas más`} de otras plataformas
-                    </button>
-                  )}
-                </>
-              )}
-            </section>
+            <StoresSection
+              prices={prices}
+              game={game}
+              visibleGame={visibleGame}
+              recommendation={recommendation}
+              account={account}
+              hiddenStores={hiddenStores}
+              onShowAllStores={() => setShowAllStores(true)}
+            />
 
             {showHistory && (
               <div className={styles.section}>
@@ -540,11 +607,7 @@ export default function GamePage({ gameId, initialName }) {
                   onSaveProfile={savePcProfile}
                 />
               ) : (
-                <p className={driftStyles.consoleNotice}>
-                  {game?.platforms?.length && !game.platforms.includes("PC")
-                    ? `Esta edición se vende para ${game.platforms.join(" y ")}: funciona en la consola, sin requisitos de PC que revisar.`
-                    : "No tenemos los requisitos de PC de este juego, así que no podemos estimar si corre en tu equipo."}
-                </p>
+                <p className={driftStyles.consoleNotice}>{consoleNoticeText(game)}</p>
               )}
             </div>
           </>

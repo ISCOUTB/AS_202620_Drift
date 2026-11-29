@@ -41,15 +41,17 @@ def normalize_game_name(name: str) -> str:
         name,
     )
 
+    # Todo lo que sigue a «para PS4/PS5» se descarta, así que no hace falta
+    # describir el resto («y PS5»): el patrón corto es lineal (SonarCloud).
     name = re.sub(
-        r"\bpara\s+ps[45]\s*(y\s*ps[45])?.*$",
+        r"\bpara\s+ps[45].*$",
         "",
         name,
     )
 
     # Eliminar "PS4", "PS5", etc. al final
     name = re.sub(
-        r"\bps[45](\s+y\s+ps[45])?.*$",
+        r"\bps[45].*$",
         "",
         name,
     )

@@ -163,6 +163,18 @@
   scrollbar-width: none;
 }
 
+/* La tira es una lista (<ul>); sin viñetas ni márgenes del navegador. */
+ul.strip {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.strip > li {
+  display: flex;
+  flex: none;
+}
+
 .strip::-webkit-scrollbar {
   display: none;
 }
@@ -348,7 +360,9 @@
   margin-right: 6px;
   padding: 2px 6px;
   border-radius: 6px;
-  background: rgba(95, 224, 160, .18);
+  /* Fondo opaco: el verde sobre un fondo traslúcido no garantizaba el
+     contraste mínimo (SonarCloud). #5fe0a0 sobre #17352b supera 7:1. */
+  background: #17352b;
   color: #5fe0a0;
   font-style: normal;
 }

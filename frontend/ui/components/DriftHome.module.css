@@ -1613,6 +1613,15 @@
     animation: none;
   }
 
+  /* Sin desplazamientos al pasar el cursor (SonarCloud, accesibilidad). */
+  .quickList button,
+  .heroCta,
+  .posterArrow,
+  .resultCard,
+  .purchaseLink {
+    transition: none;
+  }
+
   :global(html) {
     scroll-behavior: auto;
   }
