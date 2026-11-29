@@ -3,7 +3,8 @@ import os
 import random
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from threading import Lock
+from typing import Any, Callable, Optional, Tuple
 
 import httpx
 
@@ -179,6 +180,86 @@ class TimeBudget:
         return max(0.0, self._deadline - self._clock())
 
 
+# --- Cliente HTTP compartido (ADR-0026) ---------------------------------------
+#
+# Antes cada llamada usaba `httpx.get`, que crea un cliente, abre una conexión
+# TCP+TLS nueva y la cierra al terminar. Una búsqueda hace de 10 a 15 llamadas
+# (Steam, sus detalles, la tienda de PC, Xbox, la tasa de cambio), así que con
+# 50 usuarios el contenedor de 0,5 CPU negociaba cientos de saludos TLS. El
+# cliente compartido conserva las conexiones abiertas y las reutiliza.
+#
+# `httpx.Client` se puede usar desde varios hilos a la vez: su pool de
+# conexiones (httpcore) se protege con bloqueos propios.
+
+DEFAULT_MAX_CONNECTIONS = 200
+DEFAULT_MAX_KEEPALIVE_CONNECTIONS = 40
+DEFAULT_KEEPALIVE_EXPIRY_SECONDS = 30.0
+
+_client_lock = Lock()
+_shared_client: Optional[httpx.Client] = None
+
+
+def http_limits_from_env() -> httpx.Limits:
+    """Límites del pool; `DRIFT_HTTP_*` los cambia sin tocar el código."""
+
+    return httpx.Limits(
+        max_connections=int(
+            os.getenv("DRIFT_HTTP_MAX_CONNECTIONS", DEFAULT_MAX_CONNECTIONS)
+        ),
+        max_keepalive_connections=int(
+            os.getenv(
+                "DRIFT_HTTP_MAX_KEEPALIVE_CONNECTIONS",
+                DEFAULT_MAX_KEEPALIVE_CONNECTIONS,
+            )
+        ),
+        keepalive_expiry=float(
+            os.getenv(
+                "DRIFT_HTTP_KEEPALIVE_EXPIRY_SECONDS",
+                DEFAULT_KEEPALIVE_EXPIRY_SECONDS,
+            )
+        ),
+    )
+
+
+def shared_http_client() -> httpx.Client:
+    """El cliente de todo el proceso; se crea en la primera llamada."""
+
+    global _shared_client
+
+    with _client_lock:
+        if _shared_client is None or _shared_client.is_closed:
+            _shared_client = httpx.Client(limits=http_limits_from_env())
+
+        return _shared_client
+
+
+def close_shared_http_client() -> None:
+    """Cierra las conexiones abiertas; la siguiente llamada abre otro cliente."""
+
+    global _shared_client
+
+    with _client_lock:
+        if _shared_client is not None:
+            _shared_client.close()
+
+        _shared_client = None
+
+
+def _send(
+    url: str,
+    *,
+    timeout: float,
+    json_body: Optional[Any],
+    call_kwargs: dict,
+) -> httpx.Response:
+    client = shared_http_client()
+
+    if json_body is None:
+        return client.get(url, timeout=timeout, **call_kwargs)
+
+    return client.post(url, json=json_body, timeout=timeout, **call_kwargs)
+
+
 def _retry_after_seconds(response: httpx.Response) -> Optional[float]:
     """Solo se interpreta la forma en segundos; la fecha HTTP se ignora."""
 
@@ -224,47 +305,28 @@ def get_json(
 
     `params` y `headers` solo se envían a `httpx` cuando no son None.
 
+    Las peticiones salen por el cliente HTTP compartido (ADR-0026), que
+    reutiliza las conexiones abiertas en lugar de abrir una por llamada.
+
     Cada fallo final se eleva como `ExternalSourceError`. Los registros no
     incluyen la URL ni los parámetros: la búsqueda del usuario no se registra.
     """
 
     started_at = time.monotonic()
-    call_kwargs = {}
-
-    if params is not None:
-        call_kwargs["params"] = params
-
-    if headers is not None:
-        call_kwargs["headers"] = headers
+    call_kwargs = _call_kwargs(params, headers)
 
     for attempt in range(1, policy.max_attempts + 1):
-        retry_after = None
-        attempt_timeout = policy.timeout_seconds
-
-        remaining = budget.remaining() if budget is not None else None
-
-        if remaining is not None:
-            if remaining <= 0:
-                expired = ExternalSourceError(source, "timeout")
-                _log_failure(source, expired, attempt - 1, policy, started_at)
-                raise expired
-
-            attempt_timeout = min(attempt_timeout, remaining)
+        attempt_timeout = _attempt_timeout(
+            source, policy, budget, attempt, started_at
+        )
 
         try:
-            if json_body is None:
-                response = httpx.get(
-                    url,
-                    timeout=attempt_timeout,
-                    **call_kwargs,
-                )
-            else:
-                response = httpx.post(
-                    url,
-                    json=json_body,
-                    timeout=attempt_timeout,
-                    **call_kwargs,
-                )
+            response = _send(
+                url,
+                timeout=attempt_timeout,
+                json_body=json_body,
+                call_kwargs=call_kwargs,
+            )
             response.raise_for_status()
             return _decode_json(response, source)
 
@@ -272,49 +334,12 @@ def get_json(
             _log_failure(source, error, attempt, policy, started_at)
             raise
 
-        except httpx.HTTPStatusError as error:
-            status_code = error.response.status_code
+        except (httpx.HTTPStatusError, httpx.TransportError) as error:
+            failure, transient, retry_after = _classify(source, error)
 
-            if status_code == 429:
-                reason = "rate_limited"
-                retry_after = _retry_after_seconds(error.response)
-            elif status_code >= 500:
-                reason = "server_error"
-            else:
-                reason = "client_error"
-
-            failure = ExternalSourceError(source, reason, status_code)
-            failure.__cause__ = error
-            transient = reason != "client_error"
-
-        except httpx.TimeoutException as error:
-            failure = ExternalSourceError(source, "timeout")
-            failure.__cause__ = error
-            transient = True
-
-        except httpx.TransportError as error:
-            failure = ExternalSourceError(source, "connection")
-            failure.__cause__ = error
-            transient = True
-
-        delay = None
-
-        if transient and attempt < policy.max_attempts:
-            delay = _wait_before_retry(
-                failure,
-                attempt,
-                retry_after,
-                policy,
-                uniform,
-            )
-
-            # Esperar y reintentar ya no cabe en el plazo total: se falla
-            # ahora con el último error en lugar de excederlo.
-            if delay is not None and budget is not None:
-                left = budget.remaining()
-
-                if left is not None and delay >= left:
-                    delay = None
+        delay = _retry_delay(
+            failure, transient, attempt, retry_after, policy, uniform, budget
+        )
 
         if delay is None:
             _log_failure(source, failure, attempt, policy, started_at)
@@ -336,6 +361,100 @@ def get_json(
 
     # Inalcanzable: el último intento siempre devuelve o eleva.
     raise ExternalSourceError(source, "connection")
+
+
+def _call_kwargs(params: Optional[dict], headers: Optional[dict]) -> dict:
+    call_kwargs = {}
+
+    if params is not None:
+        call_kwargs["params"] = params
+
+    if headers is not None:
+        call_kwargs["headers"] = headers
+
+    return call_kwargs
+
+
+def _attempt_timeout(
+    source: str,
+    policy: RetryPolicy,
+    budget: Optional[TimeBudget],
+    attempt: int,
+    started_at: float,
+) -> float:
+    """Timeout de este intento, acotado por lo que queda del plazo total."""
+
+    remaining = budget.remaining() if budget is not None else None
+
+    if remaining is None:
+        return policy.timeout_seconds
+
+    if remaining <= 0:
+        expired = ExternalSourceError(source, "timeout")
+        _log_failure(source, expired, attempt - 1, policy, started_at)
+        raise expired
+
+    return min(policy.timeout_seconds, remaining)
+
+
+def _classify(
+    source: str,
+    error: httpx.HTTPError,
+) -> Tuple[ExternalSourceError, bool, Optional[float]]:
+    """Traduce el error de `httpx`: (fallo, ¿es transitorio?, Retry-After)."""
+
+    retry_after = None
+
+    if isinstance(error, httpx.HTTPStatusError):
+        status_code = error.response.status_code
+
+        if status_code == 429:
+            reason = "rate_limited"
+            retry_after = _retry_after_seconds(error.response)
+        elif status_code >= 500:
+            reason = "server_error"
+        else:
+            reason = "client_error"
+
+        failure = ExternalSourceError(source, reason, status_code)
+        transient = reason != "client_error"
+    elif isinstance(error, httpx.TimeoutException):
+        failure = ExternalSourceError(source, "timeout")
+        transient = True
+    else:
+        failure = ExternalSourceError(source, "connection")
+        transient = True
+
+    failure.__cause__ = error
+
+    return failure, transient, retry_after
+
+
+def _retry_delay(
+    failure: ExternalSourceError,
+    transient: bool,
+    attempt: int,
+    retry_after: Optional[float],
+    policy: RetryPolicy,
+    uniform: Callable[[], float],
+    budget: Optional[TimeBudget],
+) -> Optional[float]:
+    """Espera antes del siguiente intento, o None si hay que fallar ya."""
+
+    if not transient or attempt >= policy.max_attempts:
+        return None
+
+    delay = _wait_before_retry(failure, attempt, retry_after, policy, uniform)
+
+    # Esperar y reintentar ya no cabe en el plazo total: se falla ahora con
+    # el último error en lugar de excederlo.
+    if delay is not None and budget is not None:
+        left = budget.remaining()
+
+        if left is not None and delay >= left:
+            return None
+
+    return delay
 
 
 def _wait_before_retry(
