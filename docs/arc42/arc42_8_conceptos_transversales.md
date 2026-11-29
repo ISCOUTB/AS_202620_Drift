@@ -449,3 +449,30 @@ PostgreSQL ([ADR-0014](../adr/0014-postgresql-como-persistencia.md)) añade las 
 **Invalidación tras una escritura.** Cuentas, dispositivos y favoritos se leen siempre de PostgreSQL y no tienen caché, así que una escritura se ve en la lectura siguiente. Las copias de respaldo se reemplazan al llegar una respuesta nueva y dejan de usarse a las 72 horas.
 
 **Lo que no se garantiza.** No hay réplicas ni restauración probada: la copia de seguridad aún no se ha ejecutado (amenaza A18).
+
+## 8.18 Cierre S17: conexiones, degradación doble, restauración y privacidad (29 de noviembre de 2026)
+
+Cambios hechos en respuesta a la retroalimentación del proyecto final. Cada uno está trazado en la [matriz de cierre](../cierre/matriz-retroalimentacion.md).
+
+### Conexiones con las fuentes externas ([ADR-0026](../adr/0026-cliente-http-compartido-para-las-fuentes.md))
+
+`get_json` envía todo por un único `httpx.Client` por proceso, que conserva y reutiliza las conexiones con cada fuente. La tabla de §8.15 no cambia: timeouts, intentos, `Retry-After` y plazos totales son los mismos. Solo cambia que un reintento o la siguiente búsqueda ya no negocian un TLS nuevo. El pool se configura con `DRIFT_HTTP_MAX_CONNECTIONS` (200), `DRIFT_HTTP_MAX_KEEPALIVE_CONNECTIONS` (40) y `DRIFT_HTTP_KEEPALIVE_EXPIRY_SECONDS` (30).
+
+### Degradación doble: tienda y base de datos ([ADR-0027](../adr/0027-catalogo-local-sin-precios.md))
+
+La regla general de la degradación es que **solo se muestra un precio que vino de una tienda, en esta respuesta o en una copia fechada**. El catálogo local de Steam se conserva para no perder el nombre del juego, pero ya no aporta precios. El recorrido está en [§6.8](arc42_6_Vista_Ejecucion.md).
+
+### Restauración de una copia de PostgreSQL
+
+El ensayo ([evidencia S17](../evidencias/s17-e1-y-laboratorio.md), pasos B1 a B5) restaura en una base aparte. La regla que deja es que **restaurar una copia vieja revive las cuentas borradas después de esa copia**. Por eso:
+
+1. Al borrar una cuenta, el registro `account_deleted` guarda su identificador interno (un UUID, sin correo ni nombre).
+2. Después de restaurar, se repiten los borrados con fecha posterior a la copia (`DELETE FROM app_user WHERE id = …`). El borrado se propaga en cascada a sesiones, dispositivos y favoritos.
+3. Las copias no se conservan más de lo necesario, porque cada una guarda datos de personas que ya pidieron borrarlos.
+
+El registro depende de la retención de Dokploy, que el equipo no controla. Un registro de borrados guardado fuera de la base queda como mejora condicionada (matriz, fila R05).
+
+### Privacidad de la ejecución
+
+- **Limitador de tasa:** cada IP se olvida entre 60 y 120 s después de su última petición. Antes solo se limpiaba al llegar a 10.000 clientes.
+- **Registro de acceso:** uvicorn arranca con `--no-access-log`, porque ese registro guardaba la IP junto con la URL de la búsqueda. Los registros JSON propios no guardan la consulta.

@@ -1340,3 +1340,38 @@ Se utilizó Claude para:
 - Se descartó la versión `hls.js/light`, que pesa menos: los tráilers de Steam traen el audio en una pista aparte y esa versión no la reproduce.
 - Se descartó pasar el video por la API: consumiría memoria y ancho de banda del laboratorio.
 - Se descartó volver a buscar los precios al abrir un juego desde la búsqueda: la página usa los que ya se mostraron (`sessionStorage`, 10 minutos).
+
+### Registro 56 — Cierre S17: aplicar la retroalimentación del proyecto final
+
+**Fecha:** 2026-11-29
+**Herramienta:** Claude (Claude Code, aplicación de escritorio)
+
+**Consulta utilizada (resumen):**
+
+> Hay que terminar DRIFT: analizar la retroalimentación del corte final, de la semana 16 y de los seguimientos, y cerrar los ocho elementos de la consigna de S17 (matriz, clasificación, justificación, código y pruebas, ADR, diagramas y arc42, pipeline en verde y retrospectiva). El jurado no entregó formulario y no hubo revisión entre pares. Redacta tú los comentarios.
+
+**Uso:**
+
+Se utilizó Claude para:
+
+- leer las tres revisiones del docente y la ficha de S17, y convertirlas en 28 recomendaciones con su origen ([matriz](cierre/matriz-retroalimentacion.md));
+- encontrar en el código la causa probable de E1 (una conexión TLS por llamada en `resilient_http`) e implementar el cliente compartido ([ADR-0026](adr/0026-cliente-http-compartido-para-las-fuentes.md));
+- responder con pruebas la pregunta de la doble falla, lo que destapó los precios inventados del catálogo local ([ADR-0027](adr/0027-catalogo-local-sin-precios.md));
+- correr el contrato con token y sin límite de tasa (encontró el 422 de compatibilidad), corregir el limitador, quitar el registro de acceso y corregir los 31 hallazgos de SonarCloud;
+- escribir `scripts/auditar_adr.py`, la guía del laboratorio, la actualización de arc42, C4 y aspectos, y los borradores de la retrospectiva.
+
+**Validación:**
+
+- Cada prueba nueva de comportamiento se ejecutó contra el código anterior y falló antes de corregirlo: precios inventados, limitador y compatibilidad.
+- Backend: 502 pruebas aprobadas en local con las versiones de `requirements.txt`. Contrato: 29 de 29 operaciones y 1.132 casos sin fallos. `next build` y `scripts/validar_docs.py` en verde.
+- La auditoría de ADR se comprobó a mano: su primera versión daba falsos positivos (contaba como estado la frase «Estado de la validación» y comparaba contra un commit de otra rama) y se corrigió antes de citar su resultado.
+- Las lecciones de la retrospectiva se redactaron a partir de los commits de cada integrante. **Cada integrante las revisa y las ajusta antes de la entrega.**
+- Las mediciones y ensayos del laboratorio los ejecuta el equipo: la IA no tiene acceso al servidor. Sus resultados se pegan tal cual en la [evidencia S17](evidencias/s17-e1-y-laboratorio.md).
+
+**Alternativas descartadas o corregidas:**
+
+- Se descartó atribuir recomendaciones al jurado o a los pares: no hubo formulario ni revisión, y registrarlas habría sido inventarlas.
+- Se descartó pasar la API a `async` para E1: reescribía todos los adaptadores y contradecía ADR-0008. Se eligió el cliente compartido, que cambia un módulo.
+- Se descartó desactivar para todo el contrato la comprobación de errores del servidor. Solo se acepta el 503 documentado; un 500 sigue fallando.
+- Se descartó agregar un inicio de sesión de prueba a la API para que el contrato cubriera las rutas con sesión: sería una puerta trasera en producción.
+- Se corrigieron dos afirmaciones del primer borrador de la matriz que no se sostenían: que la tasa de cambio solo afectaba precios de referencia (también convierte los de PlayStation) y que el límite de tasa demostraba por sí solo que el proxy es de confianza.

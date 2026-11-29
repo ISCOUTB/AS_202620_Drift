@@ -1,6 +1,6 @@
 # ADR-0008: Persistencia, modelo de ejecución y degradación controlada de fuentes
 
-- **Estado:** Aceptado
+- **Estado:** Aceptado. Modificado en parte por [ADR-0014](0014-postgresql-como-persistencia.md) (la persistencia deja de ser solo en memoria) y por [ADR-0027](0027-catalogo-local-sin-precios.md) (el catálogo local de respaldo ya no aporta precios)
 - **Fecha:** 2026-10-11
 - **Decisores:** Equipo de desarrollo de DRIFT
 - **Sustituye a:** ADR-0004 (estrategia híbrida con MySQL y actualización asíncrona)
