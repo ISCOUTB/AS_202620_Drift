@@ -118,6 +118,7 @@ class SlidingWindowRateLimiter:
         self._max_clients = max_clients
         self._hits = {}
         self._lock = Lock()
+        self._last_sweep = clock()
 
     def check(self, key):
         """Devuelve `(permitido, segundos_para_reintentar)`."""
@@ -129,6 +130,13 @@ class SlidingWindowRateLimiter:
         cutoff = now - self.window_seconds
 
         with self._lock:
+            # S17: una vez por ventana se olvidan las IP inactivas. Antes solo
+            # se limpiaban al llegar a `max_clients`, así que una IP podía
+            # quedar en memoria mucho más de los 60 s que declara privacidad.
+            if now - self._last_sweep >= self.window_seconds:
+                self._forget_idle_clients(cutoff)
+                self._last_sweep = now
+
             hits = self._hits.get(key)
 
             if hits is None:
@@ -145,6 +153,12 @@ class SlidingWindowRateLimiter:
 
             hits.append(now)
             return True, 0
+
+    def tracked_clients(self):
+        """Cuántas claves (IP) guarda ahora; lo usan las pruebas de privacidad."""
+
+        with self._lock:
+            return len(self._hits)
 
     def _forget_idle_clients(self, cutoff):
         # Evita que la tabla crezca sin límite con muchas IP distintas.
