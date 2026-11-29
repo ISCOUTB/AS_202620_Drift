@@ -389,8 +389,10 @@ def test_malformed_search_payload_is_an_error_not_an_empty_result(
 ):
     steam_http["storesearch"] = Script(response(payload=payload))
 
+    source = repository()
+
     with pytest.raises(ExternalSourceError) as raised:
-        repository().search("payload invalido")
+        source.search("payload invalido")
 
     assert raised.value.reason == "invalid_response"
 
@@ -430,8 +432,10 @@ def test_malformed_details_payload_is_an_error(steam_http):
     steam_http["storesearch"] = Script(portal_search())
     steam_http["appdetails"] = Script(response(payload=["x"]))
 
+    source = repository()
+
     with pytest.raises(ExternalSourceError):
-        repository().search("detalles invalidos")
+        source.search("detalles invalidos")
 
 
 def test_repeating_a_search_is_a_side_effect_free_read(steam_http):

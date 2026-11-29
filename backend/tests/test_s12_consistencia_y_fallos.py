@@ -108,11 +108,13 @@ def test_sync_rejects_a_source_without_games_and_keeps_the_local_catalog():
     catalog = InMemoryPlayStationCatalog()
     catalog.replace([ps_game("old", "Drift Viejo")])
 
+    sync = SyncPlayStationCatalog(
+        source=StubCatalogSource([]),
+        catalog=catalog,
+    )
+
     with pytest.raises(CatalogSyncRejected) as raised:
-        SyncPlayStationCatalog(
-            source=StubCatalogSource([]),
-            catalog=catalog,
-        ).execute()
+        sync.execute()
 
     assert raised.value.reason == "empty_catalog"
     assert [g.name for g in catalog.search("drift")] == ["Drift Viejo"]
@@ -358,8 +360,10 @@ def test_cheapshark_does_not_retry_a_permanent_4xx(monkeypatch):
         cheapshark_get(calls, {}, deals_status=404),
     )
 
+    source = repository(sleeps)
+
     with pytest.raises(ExternalSourceError) as raised:
-        repository(sleeps).search("portal")
+        source.search("portal")
 
     assert raised.value.reason == "client_error"
     assert len(calls) == 1
@@ -374,8 +378,10 @@ def test_cheapshark_gives_up_after_the_limited_retries_on_5xx(monkeypatch):
         cheapshark_get(calls, {}, deals_status=503),
     )
 
+    source = repository(sleeps)
+
     with pytest.raises(ExternalSourceError) as raised:
-        repository(sleeps).search("portal")
+        source.search("portal")
 
     assert raised.value.reason == "server_error"
     assert len(calls) == 2
@@ -419,8 +425,10 @@ def test_cheapshark_without_any_store_list_reports_the_failure(monkeypatch):
 
     monkeypatch.setattr(cheapshark_game_repository.httpx, "get", get)
 
+    source = repository()
+
     with pytest.raises(ExternalSourceError):
-        repository().search("portal 2")
+        source.search("portal 2")
 
 
 # --- Fuentes secundarias en la búsqueda combinada --------------------------

@@ -17,7 +17,7 @@ SOURCE_NAME = "ExchangeRate"
 # open.er-api.com publica una tasa nueva una vez al día y, ante abuso, responde
 # 429 y bloquea durante 20 minutos. Un único intento (hay tasa de respaldo) y,
 # tras un fallo, no se vuelve a consultar de inmediato en cada búsqueda.
-DEFAULT_POLICY = dict(timeout_seconds=3.0, max_attempts=1)
+DEFAULT_POLICY = {"timeout_seconds": 3.0, "max_attempts": 1}
 FAILURE_BACKOFF_SECONDS = 5 * 60
 RATE_LIMITED_BACKOFF_SECONDS = 20 * 60
 

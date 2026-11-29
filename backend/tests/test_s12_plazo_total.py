@@ -127,13 +127,14 @@ def test_an_exhausted_budget_fails_without_calling_the_source(monkeypatch):
     )
     budget = TimeBudget(1.0, clock)
     clock.now = 2.0
+    retry_policy = policy(1.0)
 
     with pytest.raises(ExternalSourceError) as raised:
         get_json(
             URL,
             {},
             source="Steam",
-            policy=policy(1.0),
+            policy=retry_policy,
             sleep=clock.sleep,
             budget=budget,
         )
@@ -238,7 +239,9 @@ def test_percentiles_use_nearest_rank_and_require_enough_samples():
 
     few = script.summarize([1.0, 2.0, 3.0])
     assert few["n"] == 3
-    assert few["p95"] is None and few["p99"] is None
+    assert few["p95"] is None
+    assert few["p99"] is None
 
     enough = script.summarize(values)
-    assert enough["p95"] == 95 and enough["p99"] == 99
+    assert enough["p95"] == 95
+    assert enough["p99"] == 99
