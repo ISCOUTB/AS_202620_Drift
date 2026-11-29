@@ -1,0 +1,15 @@
+# Configuración del contrato ejecutable (CI, job «Pruebas del backend»).
+#
+# S17: el CI arranca la API con el token administrativo y sin límite de tasa,
+# para que schemathesis llegue a la lógica de la búsqueda, la compatibilidad
+# y la sincronización. Antes casi todo respondía 401 o 429 (seguimientos del
+# docente del 1 y 2 de noviembre de 2026).
+#
+# 503 es la respuesta documentada cuando una fuente externa o la copia de
+# respaldo no están disponibles (ADR-0008, ADR-0015, ADR-0018). Con fuentes
+# reales en CI puede aparecer en cualquier corrida, así que no cuenta como
+# error del servidor. Un 500 sigue fallando, y un 503 en una operación que no
+# lo documenta también falla: lo revisa la conformidad del código de estado.
+
+[checks.not_a_server_error]
+expected-statuses = ["2xx", "3xx", "4xx", "503"]

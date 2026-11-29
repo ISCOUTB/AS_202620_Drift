@@ -1059,11 +1059,18 @@ def game_details_endpoint(
     "/games/{game_id}/compatibility"
 )
 def estimate_compatibility_endpoint(
-    game_id: int,
     request: CompatibilityRequest,
+    game_id: str = Path(..., pattern=GAME_ID_PATTERN),
 ):
+    # La búsqueda devuelve identificadores de otras tiendas desde el contrato
+    # 1.6.0 (Xbox, PlayStation…). Solo los de Steam, numéricos, tienen
+    # requisitos de PC; los demás reciben la respuesta documentada de
+    # requisitos no disponibles en vez de un 422 (S17, contrato 1.10.0).
+    if not game_id.isdigit():
+        return {"game_id": game_id, "status": "Requisitos no disponibles"}
+
     return estimate_compatibility.execute(
-        game_id=game_id,
+        game_id=int(game_id),
         ram_gb=request.ram_gb,
         gpu_score=request.gpu_score,
         storage_gb=request.storage_gb,
