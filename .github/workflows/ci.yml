@@ -79,6 +79,8 @@ jobs:
         working-directory: backend
         env:
           DRIFT_TEST_DATABASE_URL: postgresql://drift:solo-para-ci@127.0.0.1:5432/drift_test
+          # tests/test_contract.py usa la API del paso anterior, que tiene este token.
+          DRIFT_CONTRACT_TOKEN: solo-para-ci-contrato
         run: python -m pytest tests -q
 
   frontend-api-smoke:
