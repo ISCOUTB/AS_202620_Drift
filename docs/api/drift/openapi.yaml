@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: DRIFT API
-  version: 1.9.0
+  version: 1.10.0
   description: |
     Contrato HTTP de la API de DRIFT.
     Permite consultar el estado del servicio, buscar videojuegos, ver la
@@ -445,6 +445,18 @@ paths:
                       - object
                       - "null"
                     description: Consumo de la cuota de IsThereAnyDeal; nulo sin llave configurada.
+                  snapshot_store:
+                    type: object
+                    description: |
+                      Estado del almacén de copias de respaldo (ADR-0014, ADR-0015).
+                      `durable` es falso sin PostgreSQL configurado; `degraded` es
+                      verdadero mientras PostgreSQL no responde y las copias quedan
+                      solo en la memoria del proceso.
+                    properties:
+                      durable:
+                        type: boolean
+                      degraded:
+                        type: boolean
         "401":
           $ref: "#/components/responses/AdminUnauthorized"
         "403":

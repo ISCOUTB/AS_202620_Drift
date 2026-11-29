@@ -124,7 +124,7 @@ La API mantiene actualmente un modelo síncrono para las operaciones que requier
 
 La versión actual del contrato es:
 
-1.9.0
+1.10.0
 
 El contrato ejecutable se mantiene en:
 
@@ -145,3 +145,4 @@ Los cambios incompatibles en rutas, parámetros, solicitudes o respuestas deber�
 | 1.7.0 | 2026-11-13 | Cambio compatible: se documentan en OpenAPI las rutas que ya existían sin contrato: estado (`GET /health`, `GET /metrics`), portada (`GET /games/featured`, `GET /stores`), recomendación (`POST /games/{game_id}/recommendation`), cuentas (`/auth/*`, `/devices`), favoritos y alertas (`/favorites`, `/favorites/alerts`, `/favorites/{game_id}/target`) y la recarga de puntajes (`POST /hardware/benchmarks/sync`). Nuevo esquema de seguridad `sessionCookie` (cookie `drift_session`). **Correcciones:** una respuesta 405 lista en `Allow` todos los métodos de la dirección, y `PUT`/`DELETE /favorites/alerts` responden 405 en vez de tratar «alerts» como un juego. |
 | 1.8.0 | 2026-11-13 | Cambio compatible: nuevo `GET /games/explore`, una página del catálogo de Steam por género, etiquetas, orden y precio, con la ficha de cada juego (imágenes, descripción, etiquetas, fecha, desarrolladores, reseñas y precio en Steam). `GET /games/featured` mantiene sus campos, pero `image`, `hero` y `header` ahora son las rutas reales de Steam: las armadas con el identificador daban 404 en los juegos recientes. **Corrección:** el `Allow` de los 405 también lista los métodos de las rutas de cuentas con FastAPI 0.162, que guarda los routers incluidos de otra forma. |
 | 1.9.0 | 2026-11-22 | Cambio compatible: `GET /health` añade el campo opcional `code_fingerprint`, la huella del código desplegado. `POST /games/{game_id}/recommendation` rechaza booleanos en precios y descuentos, y su esquema declara las reglas reales de los dispositivos. |
+| 1.10.0 | 2026-11-29 | Cambio compatible: `GET /metrics` añade `snapshot_store` (`durable`, `degraded`), que dice si las copias de respaldo se guardan en PostgreSQL y si la base está en pausa por un fallo. **Cambio de comportamiento (ADR-0027):** cuando Steam falla y no hay copia de esa búsqueda, los juegos del catálogo local salen sin precios ni enlaces; antes mostraban precios fijos escritos a mano. |
