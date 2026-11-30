@@ -144,7 +144,11 @@ Resultado del [modelo de amenazas](../seguridad/modelo-amenazas.md). Una amenaza
 
 ### Lo que señaló la revisión entre pares
 
-**Estado: pendiente de incorporar.** Los señalamientos de los pares todavía no están en el repositorio: no aparecen en sus issues ni en sus pull requests. No se registra ninguno hasta tener el texto real, para no atribuir a los pares algo que no dijeron.
+**Estado al cierre (29 de noviembre de 2026): no hubo revisión entre pares de DRIFT.** Nadie revisó el proyecto en la actividad de S14 y el equipo no recibió ningún señalamiento: no hay texto en los issues, en los pull requests ni en ningún documento entregado al equipo. La tabla queda vacía a propósito, para no atribuir a los pares algo que no dijeron.
+
+Es una falla del equipo. La sección quedó «pendiente» tres semanas (S14, S15-1 y S16) sin que nadie pidiera la revisión ni escalara su ausencia. La [retrospectiva](../cierre/retrospectiva.md) lo analiza. En el cierre, el insumo externo es la retroalimentación del docente ([matriz de cierre](../cierre/matriz-retroalimentacion.md)).
+
+*Texto original de S14:* los señalamientos de los pares todavía no están en el repositorio: no aparecen en sus issues ni en sus pull requests. No se registra ninguno hasta tener el texto real, para no atribuir a los pares algo que no dijeron.
 
 Cuando el equipo los aporte, se anotarán **todos** en esta tabla, se vayan a corregir o no, con uno de estos estados:
 
@@ -154,7 +158,7 @@ Cuando el equipo los aporte, se anotarán **todos** en esta tabla, se vayan a co
 
 | ID | Señalamiento de los pares | Dónde aplica | Estado | Evidencia o motivo |
 |---|---|---|---|---|
-| — | Ninguno incorporado todavía | — | — | Falta el texto de los señalamientos recibidos |
+| — | Ninguno: no hubo revisión entre pares | — | Cerrado sin señalamientos | Ver la retrospectiva del cierre |
 
 ### Riesgos y deuda que dejó la medición de E1
 
@@ -212,3 +216,23 @@ Revisión de lo que quedó sin verificar al añadir el inicio de sesión, los fa
 | S15-11 | Las casillas de Google y del laboratorio siguen sin marcar | **Pendiente** | Necesitan una cuenta real y acceso al servidor |
 
 R-03 y DT-02 quedan mitigados para los datos de usuario con PostgreSQL (ADR-0014). El catálogo de PlayStation y las cachés de 60 s siguen en memoria por decisión.
+
+## 11.13 Cierre S17: estado tras aplicar la retroalimentación (29 de noviembre de 2026)
+
+Cada fila remite a la [matriz de cierre](../cierre/matriz-retroalimentacion.md), que tiene el origen, la clasificación y los enlaces.
+
+| ID | Riesgo, deuda o pendiente | Estado | Evidencia o motivo |
+|---|---|---|---|
+| S14-R1 | E1 no cumple en el despliegue: p95 de 9,05 s frente a 3 s | **Mitigado en código; falta medirlo** | Causa probable: una conexión TLS nueva por llamada, en 0,5 CPU. Cambio de [ADR-0026](../adr/0026-cliente-http-compartido-para-las-fuentes.md). La medición vuelve a hacerse con el mismo procedimiento en la [evidencia S17](../evidencias/s17-e1-y-laboratorio.md). Si no baja, se sigue lo que dice ADR-0026 en «Cuándo revisar» |
+| S14-R5 | La medición local excluía el costo TLS de un cliente por llamada | Cerrado | El costo ya no existe en el código: las conexiones se reutilizan |
+| S14-D2 | No se sabía qué commit estaba desplegado | Cerrado (PR #66) | `/health` publica la huella y `scripts/verificar_despliegue.py` la traduce a un commit |
+| S14-R3 | Respuestas vacías sin aviso de la fuente caída | **Aplazado** | Avisarlo exige cambiar `GET /games/search` de una lista a un objeto: es el contrato público, la decisión más cara de revertir según [ADR-0010](../adr/0010-costo-de-reversion-de-las-decisiones-de-datos.md). Requiere una versión 2 del contrato y migrar el frontend. Matriz, fila R13 |
+| S17-1 | Sin copia de Steam, el catálogo local mostraba precios escritos a mano junto al aviso de Steam no disponible | Corregido | [ADR-0027](../adr/0027-catalogo-local-sin-precios.md), `test_s17_tienda_y_base_caidas.py` |
+| S17-2 | `ResilientSourceSnapshotStore.is_degraded()` no se exponía | Corregido | `/metrics`, `snapshot_store` (contrato 1.10.0) |
+| S17-3 | El contrato en CI recibía casi solo 401 y 429 | Corregido | El CI corre el contrato con token y sin límite de tasa: 29 de 29 operaciones y 1.132 casos en local. Así apareció un 422 indebido en compatibilidad con identificadores de otras tiendas, ya corregido |
+| S17-4 | Las 4 operaciones con sesión no se ejercitan en el contrato | Asumido | Una sesión exige Google. Un inicio de sesión de prueba dentro de la API sería una puerta trasera en producción. Las cubren las pruebas de `test_cuentas.py` y `test_favoritos.py` |
+| S17-5 | El limitador declaraba olvidar la IP a los 60 s, pero solo limpiaba al llegar a 10.000 clientes | Corregido | Limpieza una vez por ventana; [privacidad](../seguridad/privacidad.md) |
+| S13-R3 | La IP del registro de acceso de uvicorn se podía falsificar | Cerrado | Ese registro está desactivado (`--no-access-log`) |
+| S15-10 | Sin copias de seguridad probadas de PostgreSQL | **Ensayo en el laboratorio** | Pasos B1 a B5 de la [evidencia S17](../evidencias/s17-e1-y-laboratorio.md); la regla de repetir los borrados está en §8.18 |
+| S15-11 | Google y el laboratorio sin verificar | **Ensayo en el laboratorio** | Pasos 3 y 4 de la misma evidencia |
+| S17-6 | Hallazgos de SonarCloud abiertos sin clasificar | Corregido | Los 31 abiertos en `6220c86` (3 críticos, 22 mayores y 6 menores; 0 bugs y 0 vulnerabilidades) se corrigieron. Inventario en la matriz, fila R10 |

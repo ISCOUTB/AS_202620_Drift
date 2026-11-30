@@ -50,7 +50,7 @@ Decisiones de arquitectura vigentes:
 | [ADR-0005](docs/adr/0005-estrategia-despliegue.md) | Estrategia de despliegue |
 | [ADR-0006](docs/adr/0006-despliegue-serverless-api-busqueda.md) | Despliegue serverless para la API de búsqueda |
 | [ADR-0007](docs/adr/0007-evaluacion-incorporacion-componente-generativo.md) | No incorporar un componente generativo |
-| [ADR-0008](docs/adr/0008-persistencia-ejecucion-y-degradacion-de-fuentes.md) | Persistencia en memoria, ejecución síncrona y degradación controlada de fuentes |
+| [ADR-0008](docs/adr/0008-persistencia-ejecucion-y-degradacion-de-fuentes.md) | Ejecución síncrona y degradación controlada de fuentes (la persistencia la cambia ADR-0014; el catálogo de respaldo, ADR-0027) |
 | [ADR-0009](docs/adr/0009-decision-extraccion-integracion-steam.md) | Mantener la integración con Steam dentro del backend, con resiliencia en el adaptador |
 | [ADR-0010](docs/adr/0010-costo-de-reversion-de-las-decisiones-de-datos.md) | Costo de reversión de las decisiones de datos; mantener el modelo público del juego como decisión de alto costo de cambio |
 | [ADR-0011](docs/adr/0011-autenticacion-operaciones-administrativas.md) | Token de servicio para la sincronización del catálogo y `/metrics`; registro de las operaciones administrativas |
@@ -67,6 +67,8 @@ Decisiones de arquitectura vigentes:
 | [ADR-0022](docs/adr/0022-desplegar-solo-en-el-laboratorio.md) | Desplegar solo en el servidor del laboratorio |
 | [ADR-0024](docs/adr/0024-precios-de-colombia-y-de-referencia.md) | Separar los precios de Colombia de los precios de referencia |
 | [ADR-0025](docs/adr/0025-pagina-de-cada-juego.md) | Página propia para cada juego con la ficha y los tráilers de Steam |
+| [ADR-0026](docs/adr/0026-cliente-http-compartido-para-las-fuentes.md) | Un cliente HTTP compartido reutiliza las conexiones con las fuentes externas (E1) |
+| [ADR-0027](docs/adr/0027-catalogo-local-sin-precios.md) | Si Steam falla sin copia, el catálogo local aporta el juego, no precios |
 
 ADR-0013 a ADR-0022 se ratifican con [ADR-0023](docs/adr/0023-ratificar-decisiones-de-noviembre.md); [ADR-0024](docs/adr/0024-precios-de-colombia-y-de-referencia.md) separa los precios de Colombia de los de referencia. Índice completo y evolución en [arc42 §9](docs/arc42/arc42_9_Decisiones_Arquitectonicas.md).
 
@@ -234,7 +236,12 @@ python -m pytest tests -q --ignore=tests/test_contract.py
 
 Las pruebas del adaptador de PostgreSQL (`tests/test_postgres_snapshot_store.py`) necesitan una base de datos que se pueda vaciar, indicada en `DRIFT_TEST_DATABASE_URL`. Sin esa variable se omiten; el CI las corre con un PostgreSQL de servicio.
 
-Última validación local (23 de noviembre de 2026, Python 3.12 con las versiones de `requirements.txt`): **463 pruebas aprobadas y 20 omitidas** sin base de datos (las omitidas necesitan `DRIFT_TEST_DATABASE_URL` y corren en CI). Las **28 de contrato** no se validaron ese día porque el puerto 8000 estaba ocupado por otra aplicación; la última corrida con la API de DRIFT encendida es la del 22 de noviembre. Tardan unos 40 minutos porque consultan las fuentes reales.
+Última validación local (29 de noviembre de 2026, cierre S17, Python 3.12 con las versiones de `requirements.txt`): **502 pruebas aprobadas y 20 omitidas** sin base de datos (las omitidas necesitan `DRIFT_TEST_DATABASE_URL` y corren en CI). Contrato con schemathesis, con token y sin límite de tasa como en el CI: **29 de 29 operaciones, 1.132 casos y 0 fallos** en unos 45 s. Para correrlo en local:
+
+```bash
+DRIFT_ADMIN_TOKEN=solo-para-ci-contrato DRIFT_RATE_LIMIT_PER_MINUTE=0 python -m uvicorn app.main:app --port 8000
+schemathesis --config-file docs/api/drift/schemathesis.toml run docs/api/drift/openapi.yaml --url http://127.0.0.1:8000 --header "Authorization: Bearer solo-para-ci-contrato" --max-examples 5 --seed 42
+```
 
 ### Experimento E6 (degradación de una fuente)
 
@@ -259,7 +266,7 @@ npm run build
 
 ### Pruebas de rendimiento
 
-El escenario E1 pide p95 ≤ 3 s con 50 usuarios concurrentes en `GET /games/search`. Resultados vigentes (S14, sin cambiar el umbral):
+El escenario E1 pide p95 ≤ 3 s con 50 usuarios concurrentes en `GET /games/search`. Resultados de S14, sin cambiar el umbral. En S17 se corrigió la causa probable del resultado en el despliegue, una conexión TLS nueva por llamada ([ADR-0026](docs/adr/0026-cliente-http-compartido-para-las-fuentes.md)); la nueva medición está en la [evidencia S17](docs/evidencias/s17-e1-y-laboratorio.md).
 
 | Entorno | Búsquedas | p95 (mediana de las corridas) | Estado |
 |---|---|---:|---|
@@ -272,10 +279,10 @@ Detalle en [medición en el despliegue](docs/evidencias/s14-e1-medicion.md), [me
 Para repetir la medición en el despliegue (requiere k6; tarda unos 30 minutos por las esperas entre corridas):
 
 ```bash
-python scripts/s14_e1_corridas.py
+python scripts/s14_e1_corridas.py docs/evidencias/<carpeta-nueva>
 ```
 
-El script escribe en `docs/evidencias/s14-resultados/`: copie antes esa carpeta, o cambie `RESULTADOS` en el script, para no sobrescribir la evidencia de S14.
+Sin argumento, el script escribe en `docs/evidencias/s14-resultados/` y sobrescribe la evidencia de S14: indique siempre una carpeta nueva.
 
 La evidencia completa de este y demás escenarios se encuentra en [docs/evidencias/](docs/evidencias/).
 
@@ -359,7 +366,7 @@ Todas las variables son opcionales, salvo `DRIFT_DB_PASSWORD` para levantar el c
 |---|---|
 | `/health` | Estado de la API y huella del código desplegado. `python scripts/verificar_despliegue.py` la traduce al commit de `master` |
 | `POST /hardware/benchmarks/sync` | Requiere `Authorization: Bearer <DRIFT_ADMIN_TOKEN>`. Vuelve a cargar los puntajes de gráficas y procesadores desde su copia privada (ADR-0018) |
-| `/metrics` | Requiere `Authorization: Bearer <DRIFT_ADMIN_TOKEN>`. Latencia de búsqueda (promedio y p95 de las últimas 100), búsquedas con una fuente no disponible y búsquedas respondidas con una copia de respaldo, por fuente, y el uso de la cuota de IsThereAnyDeal |
+| `/metrics` | Requiere `Authorization: Bearer <DRIFT_ADMIN_TOKEN>`. Latencia de búsqueda (promedio y p95 de las últimas 100), búsquedas con una fuente no disponible y búsquedas respondidas con una copia de respaldo, por fuente, el uso de la cuota de IsThereAnyDeal y si el almacén de copias está degradado por PostgreSQL caído (`snapshot_store`) |
 
 En el laboratorio van con el prefijo `/api`, por ejemplo https://drift.iscoutb.dev/api/metrics. Las métricas viven en memoria y se reinician con cada despliegue. Cada búsqueda deja además una línea de log en JSON.
 
@@ -380,6 +387,7 @@ En el laboratorio van con el prefijo `/api`, por ejemplo https://drift.iscoutb.d
 | [Privacidad](docs/seguridad/privacidad.md) | Datos personales que trata DRIFT y con qué base. |
 | [Contextos delimitados y propiedad de los datos](docs/contextos_delimitados_propiedad_datos.md) | Lenguaje ubicuo, mapa de contextos delimitados y propiedad de datos. |
 | [Correcciones](correcciones.md) | Trazabilidad entre el feedback y las correcciones realizadas. |
+| [Cierre S17](docs/cierre/README.md) | Los ocho elementos del cierre: [matriz de retroalimentación](docs/cierre/matriz-retroalimentacion.md), [retrospectiva](docs/cierre/retrospectiva.md) y estado del pipeline. |
 
 ## Alcance actual
 
@@ -399,7 +407,7 @@ Revisión del 23 de noviembre de 2026 contra el código, punto por punto de la [
 | Registrar los dispositivos del usuario | Cumplido con sesión de Google (varios PC y consolas) | Sin sesión solo se guarda un perfil de PC en el navegador |
 | Estimar el rendimiento en PC | Parcial: memoria, procesador, gráfica y espacio contra los requisitos de Steam | Da niveles (compatible, con limitaciones, no compatible), no FPS ni calidad gráfica; no aplica a juegos sin identificador de Steam |
 | Recomendar la opción más conveniente | Cumplido: precio + compatibilidad + experiencia por dispositivo (ADR-0019) | Las consolas no se evalúan: se asume que el juego de su tienda corre en ellas |
-| Tensión mantenibilidad vs. rendimiento | Arquitectura hexagonal con prueba de dependencias | E1 no cumple en el despliegue: p95 de 9,05 s con búsquedas distintas frente a 3 s |
+| Tensión mantenibilidad vs. rendimiento | Arquitectura hexagonal con prueba de dependencias | E1 no cumplía en el despliegue (S14): p95 de 9,05 s con búsquedas distintas frente a 3 s. Su causa probable se corrigió en S17 (ADR-0026) y la medición se repite en la [evidencia S17](docs/evidencias/s17-e1-y-laboratorio.md) |
 | Tensión disponibilidad vs. actualización | Copia de respaldo por fuente: 15 min sin aviso, 72 h con aviso (ADR-0015) | — |
 
 Limitaciones conocidas:

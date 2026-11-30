@@ -4,7 +4,7 @@
 
 ## Vista vigente
 
-Revisada el 23 de noviembre de 2026 contra `master` en `b841450` (el código no cambió desde `6bbf83e`). Cada componente corresponde a archivos que existen en el repositorio, y cada flecha a un `import` real o a una inyección hecha en la raíz de composición (`backend/app/main.py`). Incluye las decisiones de ADR-0013 a ADR-0024.
+Revisada el 23 de noviembre de 2026 contra `master` en `b841450` (el código no cambió desde `6bbf83e`) y actualizada el 29 de noviembre de 2026 con los cambios del cierre S17. Cada componente corresponde a archivos que existen en el repositorio, y cada flecha a un `import` real o a una inyección hecha en la raíz de composición (`backend/app/main.py`). Incluye las decisiones de ADR-0013 a ADR-0027. S17 no agrega componentes ni flechas: [ADR-0026](../adr/0026-cliente-http-compartido-para-las-fuentes.md) cambia cómo `resilient_http` abre las conexiones, y [ADR-0027](../adr/0027-catalogo-local-sin-precios.md) cambia lo que entrega `ResilientGameRepository`.
 
 ### Componentes de la API
 
@@ -44,7 +44,7 @@ flowchart TB
 
         subgraph COMPOSICION["Adaptadores de composición · infrastructure/persistence"]
             COMBINED["Integrador de búsqueda<br/>CombinedGameRepository ×3<br/>consulta las fuentes a la vez<br/>con plazo y une los precios"]
-            RESILIENT_GAME["ResilientGameRepository<br/>Steam con catálogo local<br/>de respaldo"]
+            RESILIENT_GAME["ResilientGameRepository<br/>Steam con catálogo local<br/>de respaldo, sin precios (ADR-0027)"]
             STALE["StaleFallbackGameRepository<br/>copia de respaldo por fuente"]
             REQS["FallbackGameRequirementsRepository<br/>requisitos curados, luego Steam"]
         end
@@ -58,7 +58,7 @@ flowchart TB
             A_GOOGLE["GoogleIdentityProvider"]
             A_FX["OpenExchangeRateProvider"]
             A_NOW["StoreCurrentPriceSource<br/>precio de hoy: Steam + ITAD"]
-            HTTP["resilient_http + SingleFlightCache<br/>plazos, reintento, errores tipados,<br/>caché de 60 s de un solo vuelo"]
+            HTTP["resilient_http + SingleFlightCache<br/>cliente HTTP compartido (ADR-0026),<br/>plazos, reintento, errores tipados,<br/>caché de 60 s de un solo vuelo"]
         end
 
         subgraph DATOS["Adaptadores de persistencia · infrastructure/persistence"]
@@ -172,7 +172,7 @@ flowchart TB
 | SyncPlayStationCatalog, SyncHardwareBenchmarks | `application/usecases/sync_*.py` | Cargas pedidas por el equipo; rechazan una respuesta vacía para no borrar lo guardado. |
 | Dominio | `domain/model/`, `domain/services/`, `domain/ports/` | Entidades, reglas puras y los 15 puertos. No importa nada fuera de `domain/`. `platforms.py` distingue las tiendas con precio de Colombia (Steam, PlayStation, Xbox) de las de referencia (precios de EE. UU. convertidos), y la recomendación y las alertas prefieren las primeras (ADR-0024). |
 | CombinedGameRepository (integrador de búsqueda) | `persistence/combined_game_repository.py` | Es el integrador de búsqueda que muestran los niveles 1 y 2; su despliegue completo está [abajo](#integrador-de-búsqueda-desplegado). Lanza cada fuente secundaria en un hilo, aplica el plazo (`DRIFT_SOURCE_TIMEOUT_SECONDS`) y une los precios por identificador de Steam o por nombre normalizado. Se anida tres veces en `main.py` para combinar las cuatro fuentes. |
-| ResilientGameRepository | `persistence/resilient_game_repository.py`, `persistence/in_memory_game_repository.py` | Si Steam falla del todo, responde con el catálogo local curado. |
+| ResilientGameRepository | `persistence/resilient_game_repository.py`, `persistence/in_memory_game_repository.py` | Si Steam falla del todo, responde con los juegos del catálogo local curado, **sin sus precios ni enlaces** ([ADR-0027](../adr/0027-catalogo-local-sin-precios.md)). |
 | StaleFallbackGameRepository | `persistence/stale_fallback_game_repository.py` | Envuelve cada fuente: copia fresca 15 minutos sin llamar a la fuente; si falla, copia de hasta 72 horas marcada en `cached_sources` (ADR-0015). |
 | FallbackGameRequirementsRepository | `persistence/fallback_game_requirements_repository.py` | Requisitos curados por el equipo y, para el resto, los de Steam. |
 | Almacén de copias | `persistence/resilient_source_snapshot_store.py`, `source_snapshot_store_factory.py` | Escribe en PostgreSQL y en memoria; si PostgreSQL falla, deja de llamarlo 30 segundos. Sin `DRIFT_DATABASE_URL`, solo memoria. |
@@ -183,7 +183,7 @@ flowchart TB
 | Adaptadores de IsThereAnyDeal | `external/isthereanydeal/` | Cliente con control de cuota, precios de tiendas de PC, directorio de tiendas e historial. |
 | CheapShark, PlayStation, Xbox, Google, tasa de cambio | `external/cheapshark/`, `playstation/`, `xbox/`, `google/`, `exchange/` | Un adaptador por sistema externo. |
 | StoreCurrentPriceSource | `external/store_current_prices.py` | Mejor precio de PC de varios juegos a la vez (Steam e IsThereAnyDeal), con caché de una hora, para las alertas. |
-| resilient_http y SingleFlightCache | `external/resilient_http.py`, `external/single_flight_cache.py` | Plazo por intento y plazo total, un reintento ante fallos transitorios, errores con causa, y caché de 60 s que junta peticiones iguales simultáneas. |
+| resilient_http y SingleFlightCache | `external/resilient_http.py`, `external/single_flight_cache.py` | Un solo `httpx.Client` por proceso que reutiliza las conexiones con cada fuente ([ADR-0026](../adr/0026-cliente-http-compartido-para-las-fuentes.md)); plazo por intento y plazo total, un reintento ante fallos transitorios, errores con causa, y caché de 60 s que junta peticiones iguales simultáneas. |
 
 ### Componentes de la página web
 
@@ -292,12 +292,12 @@ flowchart TB
         C3["CombinedGameRepository<br/>secundaria: Xbox"]
         C2["CombinedGameRepository<br/>secundaria: PlayStation"]
         C1["CombinedGameRepository<br/>principal: Steam<br/>secundaria: tiendas de PC"]
-        RG["ResilientGameRepository<br/>si Steam falla sin copia,<br/>catálogo local"]
+        RG["ResilientGameRepository<br/>si Steam falla sin copia,<br/>catálogo local sin precios"]
         SFX["StaleFallbackGameRepository<br/>«Xbox»"]
         SFP["StaleFallbackGameRepository<br/>«PlayStation»"]
         SFI["StaleFallbackGameRepository<br/>«IsThereAnyDeal» o «CheapShark»"]
         SFS["StaleFallbackGameRepository<br/>«Steam»"]
-        LOC["InMemoryGameRepository<br/>catálogo local curado"]
+        LOC["InMemoryGameRepository<br/>catálogo local curado<br/>(solo nombre e id)"]
         SNAP["ResilientSourceSnapshotStore<br/>copia fresca 15 min,<br/>respaldo hasta 72 h"]
         MERGE["Unión de resultados<br/>mismo id de Steam o<br/>nombre normalizado"]
     end
@@ -346,8 +346,8 @@ Las cajas naranjas son los tres `CombinedGameRepository` que forman el integrado
 | Responde a tiempo | Usa la respuesta y guarda una copia nueva en PostgreSQL y en memoria | `StaleFallbackGameRepository`, `ResilientSourceSnapshotStore` |
 | Falla o pasa su plazo, con copia de menos de 72 h | Usa la copia y la marca en `cached_sources` con su fecha | `StaleFallbackGameRepository.last_known`, `CombinedGameRepository` |
 | Falla o pasa su plazo, sin copia | La marca en `unavailable_sources` y sigue con las demás | `CombinedGameRepository` |
-| Falla Steam sin copia | Responde con el catálogo local y marca Steam como no disponible | `ResilientGameRepository` |
-| La base de datos no responde | Las copias se leen y escriben solo en memoria durante 30 s | `ResilientSourceSnapshotStore` |
+| Falla Steam sin copia | Responde con los juegos del catálogo local, sin precios, y marca Steam como no disponible ([ADR-0027](../adr/0027-catalogo-local-sin-precios.md)) | `ResilientGameRepository` |
+| La base de datos no responde | Las copias se leen y escriben solo en memoria durante 30 s; `/metrics` lo muestra en `snapshot_store.degraded` | `ResilientSourceSnapshotStore` |
 
 Fuera del integrador, la portada y «Explorar» van directo a Steam, el historial a IsThereAnyDeal y las alertas de favoritos a Steam e IsThereAnyDeal (diagrama de componentes de la API). En los niveles 1 y 2 esas llamadas quedan dentro de la caja del integrador.
 
@@ -360,7 +360,7 @@ Fuera del integrador, la portada y «Explorar» van directo a Steam, el historia
    - si la fuente responde, se guarda su copia en PostgreSQL y en memoria;
    - si falla o excede su plazo, se usa la copia de hasta 72 horas y se marca en `cached_sources`;
    - sin copia, la fuente queda en `unavailable_sources`;
-   - si Steam falla del todo, `ResilientGameRepository` responde con el catálogo local.
+   - si Steam falla del todo, `ResilientGameRepository` responde con los juegos del catálogo local, sin precios (ADR-0027).
 4. Los precios se unen en un solo juego por identificador de Steam o por nombre normalizado.
 5. La API registra la latencia en `SearchMetrics`, escribe un log JSON sin la consulta y devuelve precios, enlaces, descuentos y plataformas; la página aplica el filtro «Tengo:».
 

@@ -46,6 +46,13 @@ jobs:
 
       - name: Iniciar API para pruebas de contrato
         working-directory: backend
+        # S17: con token y sin límite de tasa, el contrato llega a la lógica de
+        # búsqueda, compatibilidad y sincronización en lugar de recibir 401 y
+        # 429. Las respuestas 401 y 429 se prueban aparte, en
+        # tests/test_s13_seguridad_api.py. El token solo existe en este job.
+        env:
+          DRIFT_ADMIN_TOKEN: solo-para-ci-contrato
+          DRIFT_RATE_LIMIT_PER_MINUTE: "0"
         run: |
           python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > api.log 2>&1 &
           
@@ -61,8 +68,10 @@ jobs:
 
       - name: Ejecutar contrato de la API DRIFT
         run: |
-          schemathesis run docs/api/drift/openapi.yaml \
+          schemathesis --config-file docs/api/drift/schemathesis.toml \
+            run docs/api/drift/openapi.yaml \
             --url http://127.0.0.1:8000 \
+            --header "Authorization: Bearer solo-para-ci-contrato" \
             --max-examples 5 \
             --seed 42
           
@@ -70,6 +79,8 @@ jobs:
         working-directory: backend
         env:
           DRIFT_TEST_DATABASE_URL: postgresql://drift:solo-para-ci@127.0.0.1:5432/drift_test
+          # tests/test_contract.py usa la API del paso anterior, que tiene este token.
+          DRIFT_CONTRACT_TOKEN: solo-para-ci-contrato
         run: python -m pytest tests -q
 
   frontend-api-smoke:

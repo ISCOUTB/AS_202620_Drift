@@ -25,7 +25,7 @@ SOURCE_NAME = "CheapShark"
 # que respeta `Retry-After` (hasta 2 s). El plazo total coincide con el de la
 # fuente secundaria (DRIFT_SOURCE_TIMEOUT_SECONDS) para que el hilo que la
 # búsqueda abandona termine junto con su plazo en lugar de seguir ocupado.
-DEFAULT_POLICY = dict(timeout_seconds=3.0, max_attempts=2)
+DEFAULT_POLICY = {"timeout_seconds": 3.0, "max_attempts": 2}
 DEFAULT_TOTAL_DEADLINE_SECONDS = 3.0
 
 

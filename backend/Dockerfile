@@ -19,4 +19,6 @@ RUN useradd --uid 10001 --no-create-home app
 USER app
 EXPOSE 8000
 # La API se publica bajo /api con Strip Path: --root-path hace que /api/docs funcione.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--root-path", "/api", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# --no-access-log (S17): el registro de acceso guardaba la IP junto con la URL de la
+# búsqueda (?q=). Los registros JSON propios no guardan la consulta (privacidad, P2).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--root-path", "/api", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]

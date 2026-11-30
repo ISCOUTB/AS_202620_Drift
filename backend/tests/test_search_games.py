@@ -49,7 +49,11 @@ def test_search_uses_fallback_when_steam_is_unavailable(monkeypatch):
 
     assert len(data) == 1
     assert data[0]["name"] == "Minecraft"
-    assert data[0]["prices"]["Xbox"] == 79900.0
+    # ADR-0027: el catálogo local aporta el juego, no precios. Sin ninguna
+    # fuente que responda no hay precio que mostrar; antes salía el precio
+    # escrito a mano en S4 (Xbox 79.900) como si fuera real.
+    assert data[0]["prices"] == {}
+    assert data[0]["links"] == {}
     # Todas las fuentes fallaron: cada una queda avisada, no solo Steam.
     assert data[0]["unavailable_sources"] == [
         "Steam",

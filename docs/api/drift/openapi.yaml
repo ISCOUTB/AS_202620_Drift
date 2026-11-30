@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: DRIFT API
-  version: 1.9.0
+  version: 1.10.0
   description: |
     Contrato HTTP de la API de DRIFT.
     Permite consultar el estado del servicio, buscar videojuegos, ver la
@@ -287,10 +287,14 @@ paths:
         - name: game_id
           in: path
           required: true
-          description: Identificador del videojuego.
+          description: |
+            Identificador del videojuego, el mismo `id` que entrega la búsqueda.
+            Solo los de Steam (numéricos) tienen requisitos de PC; los de otras
+            tiendas responden «Requisitos no disponibles».
           schema:
-            type: integer
-          example: 620
+            type: string
+            pattern: "^[A-Za-z0-9_-]{1,80}$"
+          example: "620"
 
 
       requestBody:
@@ -445,6 +449,18 @@ paths:
                       - object
                       - "null"
                     description: Consumo de la cuota de IsThereAnyDeal; nulo sin llave configurada.
+                  snapshot_store:
+                    type: object
+                    description: |
+                      Estado del almacén de copias de respaldo (ADR-0014, ADR-0015).
+                      `durable` es falso sin PostgreSQL configurado; `degraded` es
+                      verdadero mientras PostgreSQL no responde y las copias quedan
+                      solo en la memoria del proceso.
+                    properties:
+                      durable:
+                        type: boolean
+                      degraded:
+                        type: boolean
         "401":
           $ref: "#/components/responses/AdminUnauthorized"
         "403":
@@ -1724,7 +1740,10 @@ components:
       properties:
 
         game_id:
-          type: integer
+          description: Entero para los juegos de Steam; texto para los de otras tiendas.
+          type:
+            - integer
+            - string
 
         status:
           type: string

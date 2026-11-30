@@ -143,6 +143,42 @@ def test_limiter_frees_the_slot_when_the_window_passes():
     assert limiter.check("cliente")[0] is True
 
 
+def test_limiter_forgets_an_idle_ip_within_two_windows():
+    """S17 (seguimiento del 1 de noviembre): la IP no se queda indefinidamente.
+
+    Antes solo se limpiaba al llegar a `max_clients` (10.000 IP). Ahora, en la
+    primera petición de cualquier cliente después de cada ventana, se olvidan
+    las IP sin actividad en la última ventana.
+    """
+
+    clock = FakeClock()
+    limiter = SlidingWindowRateLimiter(limit=5, window_seconds=60, clock=clock)
+
+    limiter.check("1.1.1.1")
+    assert limiter.tracked_clients() == 1
+
+    # A los 30 s sigue dentro de su ventana: se conserva.
+    clock.now += 30
+    limiter.check("2.2.2.2")
+    assert limiter.tracked_clients() == 2
+
+    # A los 121 s de su última petición, la siguiente consulta la olvida.
+    clock.now += 91
+    limiter.check("3.3.3.3")
+    assert limiter.tracked_clients() == 1
+
+
+def test_limiter_keeps_an_active_ip_while_it_keeps_asking():
+    clock = FakeClock()
+    limiter = SlidingWindowRateLimiter(limit=100, window_seconds=60, clock=clock)
+
+    for _ in range(5):
+        limiter.check("1.1.1.1")
+        clock.now += 50
+
+    assert limiter.tracked_clients() == 1
+
+
 def test_limiter_with_zero_does_not_limit():
     limiter = SlidingWindowRateLimiter(limit=0)
 

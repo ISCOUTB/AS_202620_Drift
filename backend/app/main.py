@@ -4,7 +4,7 @@ from time import perf_counter
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
-from typing import Annotated, Dict, List, Literal, Union
+from typing import Annotated, Dict, List, Literal
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.routing import Match
@@ -247,6 +247,9 @@ LIMITED_GET_PATHS = (
 )
 LIMITED_POST_PATHS = ("/compatibility", "/recommendation")
 
+# Identificador de un juego en las rutas de favoritos y de su ficha.
+GAME_ID_PATTERN = r"^[A-Za-z0-9_-]{1,80}$"
+
 
 def _calls_external_sources(request: Request) -> bool:
     path = request.url.path.rstrip("/")
@@ -322,7 +325,7 @@ class RecommendationDevice(BaseModel):
 
 class RecommendationRequest(BaseModel):
     # Precios que el usuario tiene en pantalla, por tienda, en pesos.
-    prices: Dict[str, Union[StrictInt, StrictFloat]] = Field(max_length=60)
+    prices: Dict[str, StrictInt | StrictFloat] = Field(max_length=60)
     discounts: Dict[str, JsonInt] = Field(default_factory=dict, max_length=60)
     devices: List[RecommendationDevice] = Field(
         default_factory=list,
@@ -580,6 +583,19 @@ def metrics():
         "itad_quota": (
             itad_client.quota_snapshot() if itad_client is not None else None
         ),
+        # S17: PostgreSQL caído deja las copias solo en memoria (ADR-0014).
+        "snapshot_store": snapshot_store_status(snapshot_store),
+    }
+
+
+def snapshot_store_status(store) -> dict:
+    """`degraded` es `True` mientras la base de las copias está en pausa."""
+
+    is_degraded = getattr(store, "is_degraded", None)
+
+    return {
+        "durable": is_degraded is not None,
+        "degraded": bool(is_degraded()) if is_degraded is not None else False,
     }
 
 
@@ -915,7 +931,7 @@ def _price_point(point):
     responses={503: {"description": "IsThereAnyDeal no respondió y no hay copia anterior."}},
 )
 def price_history_endpoint(
-    game_id: str = Path(..., pattern=r"^[A-Za-z0-9_-]{1,80}$"),
+    game_id: str = Path(..., pattern=GAME_ID_PATTERN),
 ):
     try:
         answer = get_price_history.execute(game_id)
@@ -1012,7 +1028,7 @@ def _game_details_json(details):
     },
 )
 def game_details_endpoint(
-    game_id: str = Path(..., pattern=r"^[A-Za-z0-9_-]{1,80}$"),
+    game_id: str = Path(..., pattern=GAME_ID_PATTERN),
 ):
     """Ficha del juego para su página: sinopsis, tráilers y capturas."""
 
@@ -1043,11 +1059,18 @@ def game_details_endpoint(
     "/games/{game_id}/compatibility"
 )
 def estimate_compatibility_endpoint(
-    game_id: int,
     request: CompatibilityRequest,
+    game_id: str = Path(..., pattern=GAME_ID_PATTERN),
 ):
+    # La búsqueda devuelve identificadores de otras tiendas desde el contrato
+    # 1.6.0 (Xbox, PlayStation…). Solo los de Steam, numéricos, tienen
+    # requisitos de PC; los demás reciben la respuesta documentada de
+    # requisitos no disponibles en vez de un 422 (S17, contrato 1.10.0).
+    if not game_id.isdigit():
+        return {"game_id": game_id, "status": "Requisitos no disponibles"}
+
     return estimate_compatibility.execute(
-        game_id=game_id,
+        game_id=int(game_id),
         ram_gb=request.ram_gb,
         gpu_score=request.gpu_score,
         storage_gb=request.storage_gb,
@@ -1086,7 +1109,7 @@ def _option_json(option):
 )
 def recommend_purchase_endpoint(
     request: RecommendationRequest,
-    game_id: str = Path(..., pattern=r"^[A-Za-z0-9_-]{1,80}$"),
+    game_id: str = Path(..., pattern=GAME_ID_PATTERN),
 ):
     try:
         devices = [

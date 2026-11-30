@@ -19,7 +19,7 @@ DETAILS_URL = "https://store.steampowered.com/api/appdetails"
 
 # La ficha se pide al abrir la página de un juego: una sola llamada, con el
 # mismo timeout que la búsqueda. Variables DRIFT_STEAM_DETAILS_*.
-DEFAULT_POLICY = dict(timeout_seconds=3.0, max_attempts=1)
+DEFAULT_POLICY = {"timeout_seconds": 3.0, "max_attempts": 1}
 
 # La ficha cambia poco; una hora evita repetir la consulta a Steam cuando
 # varias personas abren el mismo juego.

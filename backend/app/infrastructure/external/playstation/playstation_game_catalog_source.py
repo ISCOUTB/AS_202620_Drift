@@ -18,8 +18,8 @@ SOURCE_NAME = "PlayStation"
 # El catálogo es un endpoint de la tienda sin contrato publicado: no se
 # conocen sus límites. Un reintento acotado y plazos propios por operación;
 # la búsqueda comparte el plazo de la fuente secundaria (DRIFT_SOURCE_TIMEOUT_SECONDS).
-DEFAULT_SYNC_POLICY = dict(timeout_seconds=10.0, max_attempts=2)
-DEFAULT_SEARCH_POLICY = dict(timeout_seconds=3.0, max_attempts=2)
+DEFAULT_SYNC_POLICY = {"timeout_seconds": 10.0, "max_attempts": 2}
+DEFAULT_SEARCH_POLICY = {"timeout_seconds": 3.0, "max_attempts": 2}
 DEFAULT_SEARCH_DEADLINE_SECONDS = 3.0
 
 # Consolas que DRIFT compara. Un producto que solo corre en PS3 o PS Vita no

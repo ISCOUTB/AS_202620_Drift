@@ -239,3 +239,43 @@ sequenceDiagram
 ```
 
 No hay procesos en segundo plano ni correos: si la persona no entra, no se revisa. Los juegos que solo están en consola no se revisan. Pruebas: `test_alertas_de_precio.py`, `test_favoritos.py`.
+
+## 6.8 Escenario: una tienda agota su plazo y PostgreSQL cae al mismo tiempo (S17, ADR-0027)
+
+Pregunta 2 de la sustentación S16. El recorrido está comprobado con la misma composición de `app/main.py` en [`test_s17_tienda_y_base_caidas.py`](../../backend/tests/test_s17_tienda_y_base_caidas.py).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Web
+    participant A as API · CombinedGameRepository
+    participant S as Steam (con su copia)
+    participant P as Tienda de PC (con su copia)
+    participant M as Copias en memoria
+    participant DB as PostgreSQL (caído)
+
+    W->>A: GET /games/search?q=minecraft
+    par Fuentes a la vez
+        A->>S: buscar
+        S--xA: plazo agotado (ExternalSourceError timeout)
+        A->>M: ¿copia de Steam?
+        A--xDB: lectura falla → el almacén se pausa 30 s
+    and
+        A->>P: buscar
+        P-->>A: precios de GOG
+        A->>M: guardar copia (PostgreSQL en pausa: solo memoria)
+    end
+    alt Steam tiene copia en memoria (< 72 h)
+        A-->>W: 200 · GOG + último precio de Steam con su fecha en cached_sources
+    else Sin copia (por ejemplo, tras un reinicio)
+        A-->>W: 200 · solo GOG · Steam en unavailable_sources · sin precio de Steam
+    end
+    Note over A: /metrics → snapshot_store.degraded = true
+```
+
+| Qué | Resultado |
+|---|---|
+| Se conserva | Los precios de las tiendas que respondieron y, si existe, la copia en memoria de la tienda caída, con su fecha |
+| Se marca degradado | La tienda caída sin copia (`unavailable_sources`) y el almacén de copias (`/metrics`, `snapshot_store.degraded`) |
+| No se inventa | Ningún precio de la tienda caída. Antes de S17, el catálogo local de S4 mostraba precios escritos a mano junto al aviso de Steam no disponible |
+| No se cubre | Cuentas, favoritos y alertas: con PostgreSQL caído responden 503 (ADR-0017) |

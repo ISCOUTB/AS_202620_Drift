@@ -364,7 +364,10 @@ class _AccountApi:
 
     def delete_account(self, user: User) -> JSONResponse:
         self.run(lambda: self.sessions.delete_account(user))
-        log_event(logger, "account_deleted")
+        # El identificador interno (un UUID sin correo ni nombre) permite
+        # volver a borrar la cuenta si se restaura una copia de PostgreSQL
+        # anterior al borrado (S17, guía de restauración, paso B5).
+        log_event(logger, "account_deleted", user_id=user.id)
 
         response = JSONResponse({"deleted": True})
         self.clear_cookie(response, SESSION_COOKIE)

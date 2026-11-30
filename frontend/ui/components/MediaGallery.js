@@ -177,22 +177,22 @@ export default function MediaGallery({ media, gameName, fallbackImage, storeUrl 
             ‹
           </button>
 
-          <div className={styles.strip} ref={stripRef} role="list">
+          <ul className={styles.strip} ref={stripRef} aria-label="Miniaturas">
             {media.map((item, index) => (
-              <button
-                type="button"
-                role="listitem"
-                key={item.key}
-                className={`${styles.thumb} ${index === selected ? styles.thumbActive : ""}`}
-                style={{ backgroundImage: `url("${item.thumbnail}")` }}
-                aria-label={item.kind === "trailer" ? `Ver tráiler: ${item.title}` : `Ver ${item.title.toLocaleLowerCase("es")}`}
-                aria-current={index === selected ? "true" : undefined}
-                onClick={() => pick(index)}
-              >
-                {item.kind === "trailer" && <span className={styles.playIcon} aria-hidden="true" />}
-              </button>
+              <li key={item.key}>
+                <button
+                  type="button"
+                  className={`${styles.thumb} ${index === selected ? styles.thumbActive : ""}`}
+                  style={{ backgroundImage: `url("${item.thumbnail}")` }}
+                  aria-label={item.kind === "trailer" ? `Ver tráiler: ${item.title}` : `Ver ${item.title.toLocaleLowerCase("es")}`}
+                  aria-current={index === selected ? "true" : undefined}
+                  onClick={() => pick(index)}
+                >
+                  {item.kind === "trailer" && <span className={styles.playIcon} aria-hidden="true" />}
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
 
           <button
             type="button"

@@ -24,7 +24,7 @@ SOURCE_NAME = "Steam"
 # Los requisitos son un dato de apoyo de una consulta interactiva: sin reintento
 # (una llamada) y con el mismo timeout por llamada que la búsqueda de Steam.
 # Si falla, el componente queda sin comparar; el fallo no se guarda en la caché.
-DEFAULT_POLICY = dict(timeout_seconds=3.0, max_attempts=1)
+DEFAULT_POLICY = {"timeout_seconds": 3.0, "max_attempts": 1}
 
 # Etiquetas con las que Steam nombra cada requisito, en español e inglés.
 _LABELS = {

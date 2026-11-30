@@ -646,6 +646,23 @@ def test_deleting_the_account_removes_the_user_and_their_devices(api):
     assert api.repository._sessions == {}
 
 
+def test_a_deleted_account_leaves_only_its_internal_id_in_the_log(api, caplog):
+    """S17: con ese id se repite el borrado tras restaurar una copia vieja."""
+
+    sign_in(api)
+    user = next(iter(api.repository._users.values()))
+
+    with caplog.at_level("INFO", logger="drift"):
+        api.delete("/auth/me", headers=TRUSTED)
+
+    [record] = [r for r in caplog.records if r.getMessage() == "account_deleted"]
+
+    assert record.fields == {"user_id": user.id}
+    # Ni el correo ni el nombre llegan al registro.
+    assert user.email not in str(record.__dict__)
+    assert user.name not in str(record.__dict__)
+
+
 def test_a_failing_account_store_answers_unavailable_not_a_crash(api):
     sign_in(api)
 

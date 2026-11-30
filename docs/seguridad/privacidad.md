@@ -24,15 +24,16 @@ Se revisó qué datos guarda o recibe el sistema, no solo lo que dice la documen
 - **Modelo del frontend:** sin sesión, `PcProfile` se guarda en `localStorage` con la clave `drift.pcProfile` (`BrowserPcProfileRepository.js`).
 - **Lo que aparece al revisar la ejecución:**
   - la IP del cliente en el limitador de tasa (ADR-0012) y en el evento `admin_catalog_sync_requested` (ADR-0011);
-  - la IP y la URL completa (con `?q=`) en el registro de acceso de uvicorn, que está activo por defecto (`backend/Dockerfile`);
+  - el registro de acceso de uvicorn guardaba la IP con la URL completa (con `?q=`). Desde S17 está desactivado (`--no-access-log` en `backend/Dockerfile`);
+  - el evento `account_deleted` guarda el identificador interno (UUID) de la cuenta borrada, sin correo ni nombre, para repetir el borrado si se restaura una copia anterior;
   - los registros que guardan las plataformas de despliegue.
 
 ## 3. Inventario de datos
 
 | Dato | ¿Es dato personal? | De quién | Dónde está | Para qué | Cuánto tiempo | Quién lo ve |
 |---|---|---|---|---|---|---|
-| **Dirección IP** | **Sí.** Combinada con los registros del proveedor de internet, puede identificar a una persona. | Todo visitante | Memoria del limitador; registro de acceso de uvicorn y de Traefik (Dokploy); evento `admin_catalog_sync_requested` | Limitar el abuso (A3), auditar operaciones administrativas (A10) y diagnosticar fallos | Limitador: máximo 60 s, en memoria. Registros: según la retención de cada plataforma | El equipo y el alojamiento como encargado |
-| **Término de búsqueda en el registro de acceso** | **Sí, cuando va junto a la IP** | Todo visitante | Registro de acceso de uvicorn y de las plataformas. Los registros propios de DRIFT solo guardan su longitud | Operar la búsqueda | Según la retención de cada plataforma | El equipo y el alojamiento |
+| **Dirección IP** | **Sí.** Combinada con los registros del proveedor de internet, puede identificar a una persona. | Todo visitante | Memoria del limitador; registro de acceso de Traefik (Dokploy); evento `admin_catalog_sync_requested` | Limitar el abuso (A3), auditar operaciones administrativas (A10) y diagnosticar fallos | Limitador: en memoria, se olvida entre 60 y 120 s después de su última petición (S17). Registros: según la retención de cada plataforma | El equipo y el alojamiento como encargado |
+| **Término de búsqueda en el registro de acceso** | **Sí, cuando va junto a la IP** | Todo visitante | Registro de acceso de Traefik (Dokploy), que DRIFT no configura. El de uvicorn está desactivado desde S17, y los registros propios de DRIFT solo guardan su longitud | Operar la búsqueda | Según la retención de cada plataforma | El equipo y el alojamiento |
 | **Término de búsqueda en la copia de respaldo** | No por sí solo: se guarda sin IP, sesión ni usuario | Todo visitante | PostgreSQL (`source_snapshot`) | Responder cuando una fuente falla (ADR-0015) | 72 horas | El equipo |
 | **Perfil del PC sin sesión** | No: describe un equipo | Todo visitante | `localStorage`. Viaja en el cuerpo de `POST /games/{id}/compatibility` y no se guarda en el servidor | Estimar la compatibilidad | Hasta que el usuario borre los datos del sitio | Solo el usuario |
 | **Identificador de Google, correo, nombre y dirección de la foto** | **Sí** | Quien inicia sesión | PostgreSQL (`app_user`) | Reconocer a la persona cuando vuelve | Hasta que borre su cuenta | La persona y el equipo |
@@ -52,7 +53,7 @@ Se revisó qué datos guarda o recibe el sistema, no solo lo que dice la documen
 - **Finalidades informadas:** prestar la búsqueda, la compatibilidad, la recomendación, los favoritos y las alertas; proteger el servicio contra el abuso y diagnosticar fallos. Ninguna otra.
 - **Principios aplicados (Ley 1581, art. 4):**
   - **Finalidad y libertad:** solo para lo dicho; usar DRIFT no exige cuenta.
-  - **Necesidad y minimización:** solo se piden los permisos `openid`, `email` y `profile`. Los registros propios no guardan la consulta y el limitador olvida la IP a los 60 s.
+  - **Necesidad y minimización:** solo se piden los permisos `openid`, `email` y `profile`. Los registros propios no guardan la consulta y el limitador olvida la IP entre 60 y 120 s después de su última petición.
   - **Seguridad:** HTTPS, cookies `HttpOnly` y `SameSite=Lax`, huella de sesión en lugar del identificador y operaciones administrativas con token.
   - **Acceso restringido:** solo el equipo y el encargado del alojamiento.
 - **Encargado del tratamiento:** el servidor del laboratorio de la universidad (Dokploy). Desde el 13 de noviembre de 2026 DRIFT ya no usa Microsoft Azure ni Vercel ([ADR-0022](../adr/0022-desplegar-solo-en-el-laboratorio.md)).
@@ -84,7 +85,9 @@ Una copia de seguridad de PostgreSQL contiene estos datos personales: se guarda 
 | CORS con credenciales solo para orígenes configurados | `test_cors_allows_credentials_only_for_the_configured_origin` |
 | Sin sesión, el perfil del PC se queda en el navegador | `BrowserPcProfileRepository.js` |
 | Los registros propios no guardan la consulta, solo su longitud | `main.py`, `test_logs_report_retries_and_failures_without_the_user_query` |
-| El limitador guarda la IP solo en memoria y como máximo 60 s | `SlidingWindowRateLimiter`, ADR-0012 |
+| El limitador guarda la IP solo en memoria y la olvida entre 60 y 120 s después de su última petición | `SlidingWindowRateLimiter`, `test_limiter_forgets_an_idle_ip_within_two_windows` (S17), ADR-0012 |
+| El registro de acceso de uvicorn no guarda la IP con la consulta | `--no-access-log` en `backend/Dockerfile` (S17) |
+| Al borrar una cuenta, el registro guarda solo su identificador interno | `test_a_deleted_account_leaves_only_its_internal_id_in_the_log` (S17) |
 | Las operaciones administrativas y `/metrics` exigen token | ADR-0011 |
 | HTTPS: lo termina el proxy Traefik del laboratorio | `deploy/compose.lab.yaml` |
 
@@ -93,7 +96,7 @@ Una copia de seguridad de PostgreSQL contiene estos datos personales: se guarda 
 | # | Pendiente | Dueño | Estado |
 |---|---|---|---|
 | P1 | Publicar el aviso de privacidad en el pie de página, con un canal de contacto | JerryDBM | **Hecha:** enlace «Privacidad» en el pie (`DriftHome.js`); el contacto son los *issues* del repositorio |
-| P2 | Decidir si se desactiva el registro de acceso de uvicorn (`--no-access-log`) para no guardar la URL con la consulta | JerryDBM | Pendiente |
+| P2 | Decidir si se desactiva el registro de acceso de uvicorn (`--no-access-log`) para no guardar la URL con la consulta | JerryDBM | **Hecha (S17):** desactivado. Los errores y las búsquedas siguen en los registros JSON propios, sin la consulta. El de Traefik depende de Dokploy |
 | P3 | Copias de seguridad de PostgreSQL | Equipo | **Parcial:** procedimiento en [verificaciones pendientes](../evidencias/verificaciones-pendientes-google-y-laboratorio.md), sección 3; todavía no se ha ejecutado en el laboratorio |
 | P4 | Registrar la fecha en que la persona aceptó el tratamiento | Equipo | Pendiente |
 | P5 | Probar con una cuenta real en el laboratorio el borrado de la cuenta (casillas G1 a G10 de la misma guía) | Equipo | Pendiente |
