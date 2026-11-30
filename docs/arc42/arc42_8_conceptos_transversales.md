@@ -448,7 +448,7 @@ PostgreSQL ([ADR-0014](../adr/0014-postgresql-como-persistencia.md)) añade las 
 
 **Invalidación tras una escritura.** Cuentas, dispositivos y favoritos se leen siempre de PostgreSQL y no tienen caché, así que una escritura se ve en la lectura siguiente. Las copias de respaldo se reemplazan al llegar una respuesta nueva y dejan de usarse a las 72 horas.
 
-**Lo que no se garantiza.** No hay réplicas ni restauración probada: la copia de seguridad aún no se ha ejecutado (amenaza A18).
+**Lo que no se garantiza.** No hay réplicas. La restauración se ensayó el 29/11 (evidencia S17, B1 a B5).
 
 ## 8.18 Cierre S17: conexiones, degradación doble, restauración y privacidad (29 de noviembre de 2026)
 

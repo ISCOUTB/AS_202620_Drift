@@ -270,6 +270,8 @@ El escenario E1 pide p95 ≤ 3 s con 50 usuarios concurrentes en `GET /games/sea
 
 | Entorno | Búsquedas | p95 (mediana de las corridas) | Estado |
 |---|---|---:|---|
+| Despliegue del laboratorio, S17 (`8a8e44f`, 29/11) | distintas | 4,58 s | **No cumple** (peor corrida 5,71 s; en S14 era 9,05 s) |
+| Despliegue del laboratorio, S17 (`8a8e44f`, 29/11) | la misma | 0,38 s | Cumple en 3 de 3 corridas |
 | Despliegue del laboratorio | distintas | 9,05 s | **No cumple** |
 | Despliegue del laboratorio | la misma | 2,40 s | Cumple en 2 de 3 corridas |
 | Local, fuentes simuladas | distintas | 0,63 s | Cumple; no describe el despliegue |
@@ -420,6 +422,6 @@ Limitaciones conocidas:
 - **Ofertas de PlayStation:** el precio de oferta se lee del campo `rewards` de la tienda. No se pudo comprobar con datos reales porque el 12 de noviembre de 2026 ninguno de los juegos consultados estaba en oferta.
 - **Compatibilidad:** solo se estima para juegos con identificador de Steam. Un juego que solo aparece en una tienda de consola, o en otra tienda de PC sin equivalente en Steam, no tiene estimación.
 - **Pruebas del frontend:** no hay pruebas automatizadas del frontend.
-- **Cuentas:** el inicio de sesión solo funciona donde la página y la API están en el mismo sitio (el laboratorio y `localhost`). El inicio de sesión con una cuenta real de Google funcionó en `localhost`; falta probarlo en el laboratorio. No hay copias de seguridad de las cuentas (ADR-0017).
+- **Cuentas:** el inicio de sesión solo funciona donde la página y la API están en el mismo sitio (el laboratorio y `localhost`). El inicio de sesión con una cuenta real de Google funcionó en `localhost` y en el laboratorio (29/11, [evidencia S17](docs/evidencias/s17-e1-y-laboratorio.md) §4). No hay copias de seguridad de las cuentas (ADR-0017).
 - **Seguridad:** hay usuarios pero no roles; el token administrativo es un único secreto del equipo, y el límite de tasa cuenta por proceso.
 - **Riesgos y deuda técnica:** el resto, con los modos de fallo de Steam, está en [arc42 §11](docs/arc42/arc42-11-riesgos-y-deuda-tecnica.md).
