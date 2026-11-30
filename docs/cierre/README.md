@@ -57,7 +57,8 @@ En el laboratorio, los pasos de la [evidencia S17](../evidencias/s17-e1-y-labora
 | Commit | Qué contiene | Run del CI | Resultado |
 |---|---|---|---|
 | `6220c86` (corte final, antes del cierre) | Base revisada | [45296721038](https://github.com/ISCOUTB/AS_202620_Drift/actions/runs/45296721038) | Verde |
-| PR #73 (cambios del cierre) | Código, pruebas y documentación | *Se completa al terminar el run del PR* | — |
-| Último commit de `master` | Fusión del PR #73 | *Se completa al terminar el run de `master`* | — |
+| PR #73 (cambios del cierre, `1088018`) | Código, pruebas y documentación | [46322571091](https://github.com/ISCOUTB/AS_202620_Drift/actions/runs/46322571091) | Verde |
+| `8a8e44f` en `master` | Fusión del PR #73 | [46330375012](https://github.com/ISCOUTB/AS_202620_Drift/actions/runs/46330375012) | Verde |
+| Último commit de `master` (`1a29867`) | Fusión del PR #75: resultados del laboratorio | [46336163503](https://github.com/ISCOUTB/AS_202620_Drift/actions/runs/46336163503) | Verde |
 
 Un commit no puede citar el run de sí mismo, porque el run existe solo después de subirlo. El enlace al run del último commit de `master`, posterior a todos los cambios, va en la entrega de SAVIO, y esta tabla se completa en un commit final de solo documentación.
