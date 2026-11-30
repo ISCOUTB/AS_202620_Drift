@@ -1141,7 +1141,7 @@ Se utilizó Claude para comparar el PR #66 con un trabajo previo de la misma ses
 **Validación:**
 
 - `validar_docs.py` sin errores sobre la rama. Antes de corregir los enlaces detectó los dos rotos que había en `master`.
-- En una corrida previa, con una importación prohibida en `frontend/domain` y un ADR mal nombrado, el script falló con ambos errores.
+- En una corrida previa, con una importación prohibida en `frontend/domain` y un ADR mal nombrado, el script falló con los dos errores.
 - Los diagramas de `docs/c4/` y de arc42 §6 renderizan con mermaid-cli 11.4.2.
 - Las cifras y pruebas citadas se buscaron en el código antes de escribirlas.
 - El despliegue no se comprobó: la red del entorno de la IA bloquea `drift.iscoutb.dev`.
