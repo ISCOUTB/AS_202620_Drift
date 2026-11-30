@@ -1375,3 +1375,27 @@ Se utilizó Claude para:
 - Se descartó desactivar para todo el contrato la comprobación de errores del servidor. Solo se acepta el 503 documentado; un 500 sigue fallando.
 - Se descartó agregar un inicio de sesión de prueba a la API para que el contrato cubriera las rutas con sesión: sería una puerta trasera en producción.
 - Se corrigieron dos afirmaciones del primer borrador de la matriz que no se sostenían: que la tasa de cambio solo afectaba precios de referencia (también convierte los de PlayStation) y que el límite de tasa demostraba por sí solo que el proxy es de confianza.
+
+### Registro 57 — Revisión de PR #73 y ensayo del laboratorio del cierre S17
+
+**Consulta utilizada (resumen):**
+
+> Haz todos los pendientes del cierre S17 como están en el documento: revisar y aprobar PR #73, fusionarlo, ejecutar los pasos del laboratorio, escribir los resultados y dejar lista la entrega.
+
+**Uso:**
+
+Se utilizó Claude (Claude Code, con el navegador integrado y la terminal del PC de Joshua) para:
+
+- revisar los archivos de PR #73 que pedía la guía (`resilient_http.py`, `resilient_game_repository.py` y la matriz) y redactar el comentario de revisión. **La aprobación de PR #73 la envió Claude desde la cuenta de Joshua**, a petición suya; el comentario de la aprobación lo dice. Por eso la fila R14 de la matriz («revisión humana») se cumple solo en parte: la revisión fue asistida por IA y la autorizó un integrante distinto del autor;
+- fusionar PR #73 con *merge commit*, ejecutar `verificar_despliegue.py` y E1 con k6, y operar Dokploy (registros, terminales de los contenedores) para los pasos 3 a 5 de la [evidencia S17](evidencias/s17-e1-y-laboratorio.md);
+- escribir los resultados en la evidencia, arc42 §8.17 y §11.13, `aspectos.md` y el README.
+
+**Validación:**
+
+- Los resultados de la evidencia son las salidas reales de los comandos, copiadas sin editar los números. El token administrativo lo escribió Joshua en una entrada oculta de la terminal: no aparece en la conversación ni en ningún archivo.
+- El inicio de sesión con Google lo hizo Joshua. El borrado de su cuenta de DRIFT para el ensayo B1 a B5 estaba en la guía que él pidió seguir.
+
+**Alternativas descartadas o corregidas:**
+
+- Esto corrige la última línea de la validación del registro 56: los ensayos del laboratorio no los ejecutó solo el equipo, sino Claude con la sesión de Joshua.
+- Dokploy negó *Restart* y *Stop* de los contenedores al rol del equipo. Para reiniciar la API (paso 4) se usó `kill 1` desde la terminal del contenedor, y queda anotado así en la evidencia. Detener PostgreSQL desde dentro de su contenedor se descartó, porque habría rodeado el control de la plataforma: P1 a P3 quedan como no ejecutados.

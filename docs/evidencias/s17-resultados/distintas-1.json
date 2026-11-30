@@ -1,0 +1,22 @@
+{
+  "modo": "distintas",
+  "base_url": "https://drift.iscoutb.dev/api",
+  "fin_utc": "2026-11-30T00:42:36.546Z",
+  "solicitudes": 50,
+  "estado_200": 50,
+  "estado_429": 0,
+  "estado_otro": 0,
+  "respuestas_vacias": 0,
+  "sin_steam": 1,
+  "sin_cheapshark": 0,
+  "sin_playstation": 0,
+  "min_ms": 2348.0868,
+  "p50_ms": 4606.641,
+  "p90_ms": 5685.62795,
+  "p95_ms": 5708.95856,
+  "max_ms": 5912.565,
+  "red_health_p50_ms": 92.1385,
+  "duracion_corrida_ms": 6921.7759,
+  "umbral_p95_ms": 3000,
+  "cumple_umbral": false
+}
