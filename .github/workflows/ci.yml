@@ -195,7 +195,7 @@ jobs:
       # Lee sonar-project.properties. Con qualitygate.wait el job falla si el
       # Quality Gate no pasa, así el pipeline bloquea la integración.
       - name: Analizar con SonarQube Cloud
-        uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
         with:
           args: >
             -Dsonar.qualitygate.wait=true
